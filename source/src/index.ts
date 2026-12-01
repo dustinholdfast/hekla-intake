@@ -246,6 +246,7 @@ app.get("/api/session", (c) => {
   return c.json({
     ok: true,
     via: "clerk",
+    tenantId: c.var.tenant.id,
     tenant: c.var.tenant.name,
     role: c.var.orgRole,
     plan: c.var.tenant.plan,
@@ -1012,7 +1013,7 @@ app.get("/api/inventory/:recordId", async (c) => {
   if (!/^rec[A-Za-z0-9]{14}$/.test(recordId)) return c.json({ error: "That is not a stock row." }, 400);
   try {
     const [loaded, stock] = await Promise.all([loadLedger(c, recordId), inventoryStock(c.var.tenantEnv, recordId)]);
-    const payload = buildLiveInventory({ tenantId: c.var.tenant.id, stock, movements: loaded.movements,
+    const payload = buildLiveInventory({ holdEnv: c.env, tenantId: c.var.tenant.id, stock, movements: loaded.movements,
       buyList: loaded.buyList, thresholds: loaded.thresholds, wantQtyState: loaded.wantQtyState });
     const detail = buildLiveDetail(payload, loaded.movements, recordId);
     if (!detail) return c.json({ error: "That stock row was not found." }, 404);
@@ -1667,7 +1668,7 @@ async function inventoryPayload(c: AppContext, filter: InventoryFilter) {
   } catch (error) {
     if (!isMissingPurchases(error)) throw error;
   }
-  return buildLiveInventory({ tenantId: c.var.tenant.id, stock, movements: loaded.movements,
+  return buildLiveInventory({ holdEnv: c.env, tenantId: c.var.tenant.id, stock, movements: loaded.movements,
     buyList: loaded.buyList, thresholds: loaded.thresholds, filter, wantQtyState: loaded.wantQtyState, liability });
 }
 

@@ -43,7 +43,7 @@
     </header>
     <div class="workspace-toolbar">
       <nav class="workspace-subnav" aria-label="inventory tools"><a href="/inventory" aria-current="page">All stock</a><a href="/inventory?flag=review">Needs attention</a><a href="/credit">Store credit</a><a href="/reconcile">Marketplace checks</a></nav>
-      <div class="workspace-heading-actions"><a class="primary mail" href="/#quick-add">Add stock</a><button id="inventory-refresh" class="ghost" type="button">Refresh stock</button></div>
+      <div class="workspace-heading-actions"><a class="primary mail" href="/#quick-add">Add stock</a><button id="listing-open" class="ghost" type="button" disabled>List on TCGplayer</button><button id="inventory-refresh" class="ghost" type="button">Refresh stock</button></div>
     </div>
     <p id="inventory-error" class="error" role="alert"></p>
     <p id="accuracy-note" class="hint" role="status"></p>
@@ -140,6 +140,27 @@
   </div>
 
   <script src="/session.js"></script>
+  <dialog id="listing-dialog" aria-labelledby="listing-title">
+    <form method="dialog"><button autofocus>Close</button></form>
+    <h2 id="listing-title">List on TCGplayer</h2>
+    <p>Progress is saved in this browser. Check the live listing before confirming.</p>
+    <p id="listing-status" role="status"></p>
+    <form id="listing-card" hidden>
+      <h3 id="listing-name"></h3><p id="listing-details"></p>
+      <button type="button" id="listing-search">Copy search text</button>
+      <p><label>Verified TCGplayer product URL (optional) <input id="listing-url" type="url"></label>
+      <a id="listing-product" target="_blank" rel="noopener" hidden>Open card</a></p>
+      <p><label>Listing price ($) <input id="listing-price" type="number" min="0.01" step="0.01"></label>
+      <button type="button" id="listing-copy-price">Copy price</button></p>
+      <p><label>Already live <input id="listing-live" required type="number" min="0" step="1"></label>
+      <label>Copies to add <input id="listing-add" required type="number" min="0" step="1"></label></p>
+      <p>Quantity after saving: <output id="listing-total"></output>
+      <button type="button" id="listing-copy-total">Copy total</button></p>
+      <button type="submit">Confirm saved listing &amp; next</button>
+      <button type="button" id="listing-skip">Skip for now</button>
+    </form>
+  </dialog>
+  <script src="/listing-queue.js" defer></script>
   <script src="/inventory.js"></script>
 </body>
 </html>
