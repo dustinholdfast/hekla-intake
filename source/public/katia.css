@@ -1,0 +1,11 @@
+.katia-notice { border: 1px solid currentColor; border-radius: .6rem; padding: .75rem 1rem; }
+.katia-inputs { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 1rem; align-items: start; }
+.katia-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .8rem; margin-bottom: 1rem; }
+.katia label { display: grid; align-content: start; gap: .3rem; }
+.katia label small { display: contents; }
+.katia label :is(input, select) { width: 100%; min-width: 0; box-sizing: border-box; }
+.katia-panel { margin-top: 1rem; }
+.katia .table-wrap { margin-block: .55rem; }
+.katia #katia-import .primary { margin-top: .75rem; }
+@media (max-width: 760px) { .katia-inputs { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 425px) { .katia-fields { grid-template-columns: minmax(0, 1fr); } }

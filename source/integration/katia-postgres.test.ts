@@ -1,0 +1,35 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { readFileSync } from "node:fs";
+import { PGlite } from "@electric-sql/pglite";
+import { katiaRows } from "../src/katia.ts";
+import { katiaStore } from "../src/katiadb.ts";
+
+test("private count persists, replaces rather than increments, isolates tenant, and leaves sale stock alone", async () => {
+  const pg = new PGlite();
+  try {
+    const sql = async (query: string, params: unknown[]) => (await pg.query<Record<string, unknown>>(query, params)).rows;
+    const [a, b] = ["00000000-0000-4000-8000-000000000001", "00000000-0000-4000-8000-000000000002"] as const;
+    await pg.exec("create table tenants (id uuid primary key); create table sample_existing_listing (quantity int); insert into sample_existing_listing values(4)");
+    await sql("insert into tenants values ($1), ($2)", [a, b]);
+    await pg.exec(readFileSync(new URL("../db/migrations/0015_katia_counts.sql", import.meta.url), "utf8"));
+    const store = katiaStore(sql);
+    const card = { game: "Riftbound", set: "OGN", number: "012", name: "Test", finish: "Normal",
+      condition: "NM", language: "English", location: "Binder 1", quantity: 12, costUsd: "1.50" };
+    assert.deepEqual(await store.save(a, "one", katiaRows([card, { ...card, number: "014" }])), { accepted: 2, changed: 2 });
+    assert.deepEqual(await store.save(a, "one", katiaRows([card])), { accepted: 1, changed: 0 });
+    assert.equal((await store.list(a, "012", 0)).rows[0]?.quantity, 12);
+    await store.save(a, "one", katiaRows([{ ...card, quantity: 8 }]));
+    await store.save(b, "two", katiaRows([{ ...card, quantity: 3 }]));
+    assert.equal((await store.list(a, "012", 0)).rows[0]?.quantity, 8);
+    assert.equal((await store.list(a, "014", 0)).rows[0]?.quantity, 12);
+    assert.equal((await store.list(b, "Binder 1", 0)).rows.length, 1);
+    assert.equal((await store.list(b, "012", 0)).rows[0]?.quantity, 3);
+    assert.equal((await store.list(a, "binder 1", 100)).rows.length, 0);
+    await store.save(a, "one", katiaRows([{ ...card, quantity: 0 }]));
+    assert.equal((await store.list(a, "012", 0)).rows[0]?.quantity, 0);
+    assert.deepEqual(await sql("select quantity from sample_existing_listing", []), [{ quantity: 4 }]);
+  } finally {
+    await pg.close();
+  }
+});

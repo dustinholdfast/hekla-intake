@@ -1,0 +1,38 @@
+import type { KatiaRow } from "./katia.ts";
+import type { Sql } from "./intake-upsert.ts";
+
+export const SAVE_KATIA_SQL = `insert into katia_counts (tenant_id, card_location_key, card, quantity, cost_cents, counted_by)
+select $1::uuid, x.key, x.card, x.quantity, x.cost_cents, $2
+from jsonb_to_recordset($3::jsonb) as x(key text, card jsonb, quantity integer, cost_cents integer)
+on conflict (tenant_id, card_location_key) do update set
+  card = excluded.card, quantity = excluded.quantity, cost_cents = excluded.cost_cents,
+  counted_by = excluded.counted_by, counted_at = now()
+where (katia_counts.card, katia_counts.quantity, katia_counts.cost_cents)
+  is distinct from (excluded.card, excluded.quantity, excluded.cost_cents)
+returning card_location_key`;
+
+export function katiaStore(sql: Sql) {
+  return {
+    async save(tenant: string, by: string, rows: KatiaRow[]) {
+      const params = rows.map(({ key, quantity, costCents, ...card }) => ({ key, card, quantity, cost_cents: costCents }));
+      const changed = await sql(SAVE_KATIA_SQL, [tenant, by, JSON.stringify(params)]);
+      return { accepted: rows.length, changed: changed.length };
+    },
+    async list(tenant: string, search: string, offset: number) {
+      const rows = await sql(`select card, quantity, cost_cents, counted_at from katia_counts
+        where tenant_id = $1 and ($2 = '' or strpos(lower(concat_ws(' ', card->>'name', card->>'set', card->>'number',
+          card->>'game', card->>'finish', card->>'condition', card->>'language', card->>'location')), lower($2)) > 0)
+        order by lower(card->>'location'), lower(card->>'name'), card_location_key
+        limit 101 offset $3`, [tenant, search, offset]);
+      return {
+        rows: rows.slice(0, 100).map(r => ({ ...(r.card as object), quantity: r.quantity, costCents: r.cost_cents, countedAt: r.counted_at })),
+        hasMore: rows.length > 100,
+      };
+    },
+  };
+}
+
+export function isMissingKatia(error: unknown): boolean {
+  const message = error instanceof Error ? error.message : String(error);
+  return /katia_counts/.test(message) && /does not exist|42P01/i.test(message);
+}

@@ -86,6 +86,8 @@ import { parseBulk, type ParsedRow } from "./parse.ts";
 import { canonicalGame, CONDITIONS, effectiveGame, FINISHES, FINISHES_BY_GAME, GAMES, isStatus, RARITIES, SETS, type Game } from "./sets.ts";
 import { assetVersion, versionedUrl } from "./assets.ts";
 import { pageAssetRequest } from "./pages.ts";
+import { katiaCsv, KatiaInputError, katiaRows } from "./katia.ts";
+import { isMissingKatia, katiaStore } from "./katiadb.ts";
 import { db, listTenantPlans, listTenants, recordAudit, setCompPlan, tenantById, tenantEnv, tenantForOrg, type AuditAction, type Tenant } from "./tenants.ts";
 
 type Variables = { tenant: Tenant; tenantEnv: Env; userId: string; orgRole: string | null };
@@ -967,6 +969,29 @@ app.delete("/api/connections/resend", async (c) => {
   return c.json({ resend: { connected: false } });
 });
 
+// Tenant-scoped private counts. No Airtable, listing queue, webhook or marketplace writes.
+app.get("/api/katia/counts", async (c) => {
+  const raw = c.req.query("offset") ?? "0";
+  if (!/^\d{1,7}$/.test(raw)) return c.json({ error: "Invalid page offset." }, 400);
+  const store = katiaStore((query, args) => db(c.env).query(query, args));
+  return c.json(await store.list(c.var.tenant.id, (c.req.query("q") ?? "").trim().slice(0, 100), Number(raw)));
+});
+
+app.post("/api/katia/preview", async (c) => {
+  const body = await readJson(c);
+  if (!body.ok) return c.json({ error: body.error }, 400);
+  const rows = katiaRows(body.value.csv === undefined ? body.value.rows : katiaCsv(body.value.csv));
+  return c.json({ rows: rows.map(({ key: _key, costCents, ...row }) => ({ ...row, costUsd: costCents == null ? "" : (costCents / 100).toFixed(2) })) });
+});
+
+app.put("/api/katia/counts", async (c) => {
+  const body = await readJson(c);
+  if (!body.ok) return c.json({ error: body.error }, 400);
+  const rows = katiaRows(body.value.rows);
+  const store = katiaStore((query, args) => db(c.env).query(query, args));
+  return c.json(await store.save(c.var.tenant.id, c.var.userId, rows));
+});
+
 app.get("/api/inventory/settings", async (c) => {
   try {
     const loaded = await readInventorySettings(c.env, c.var.tenant.id);
@@ -1557,6 +1582,8 @@ app.get("*", async (c) => {
 });
 
 app.onError((error, c) => {
+  if (error instanceof KatiaInputError) return c.json({ error: error.message }, 400);
+  if (isMissingKatia(error)) return c.json({ error: "Katia is not enabled in this database yet. No counts were saved." }, 503);
   if (error instanceof PurchaseSafetyError) return c.json({ error: error.message }, error.status);
   if (error.message.includes('purchase_no_longer_accepted')) return c.json({ error: 'This purchase is no longer an editable draft.' }, 409);
   if (error instanceof InventoryReadError) return c.json({ error: error.message }, 503);

@@ -1,0 +1,159 @@
+"use strict";
+
+const el = id => document.getElementById("katia-" + id);
+const manual = el("manual");
+let draft = [], pending = false, offset = 0, search = "", generation = 0;
+const money = cents => cents == null ? "" : (cents / 100).toFixed(2);
+
+function show(view) {
+  for (const id of ["boot", "login", "app"]) el(id).hidden = id !== view;
+}
+
+async function json(path, method, body) {
+  const { response, data } = await api(path, { method, body: body == null ? undefined : JSON.stringify(body) });
+  if (!response.ok) throw new Error(data.error || "Katia could not complete the request.");
+  return data;
+}
+
+function action(label, fn) {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = "ghost tiny";
+  button.textContent = label;
+  button.addEventListener("click", fn);
+  return button;
+}
+
+function renderRows(target, rows, isDraft) {
+  el(target).replaceChildren(...rows.map((row, i) => {
+    const tr = document.createElement("tr");
+    const cost = isDraft ? row.costUsd : money(row.costCents);
+    for (const value of [
+      [row.name, row.game, row.set, "#" + row.number].filter(Boolean).join(" · "),
+      row.location, [row.finish, row.condition, row.language].join(" · "), row.quantity, cost === "" ? "—" : "$" + cost,
+    ]) {
+      const td = document.createElement("td");
+      td.textContent = value;
+      tr.append(td);
+    }
+    const actions = document.createElement("td");
+    const button = action(isDraft ? "Remove" : "Recount", () => {
+      if (pending) return;
+      if (isDraft) { draft.splice(i, 1); renderDraft(); return; }
+      for (const key of ["location", "game", "set", "number", "name", "finish", "condition", "language", "quantity"]) {
+        manual.elements.namedItem(key).value = row[key];
+      }
+      manual.elements.namedItem("costUsd").value = cost;
+      manual.elements.namedItem("quantity").focus();
+    });
+    actions.append(button); tr.append(actions);
+    return tr;
+  }));
+}
+
+function renderDraft() {
+  el("preview").hidden = !draft.length;
+  el("batch-total").textContent = `${draft.length} rows · ${draft.reduce((n, r) => n + r.quantity, 0)} cards`;
+  renderRows("draft", draft, true);
+}
+
+function busy(value) {
+  pending = value;
+  for (const id of ["manual", "import"]) el(id).querySelector("button[type=submit]").disabled = value;
+  for (const id of ["save", "clear"]) el(id).disabled = value;
+}
+
+async function change(work) {
+  if (pending) return;
+  el("error").textContent = "";
+  el("status").textContent = "";
+  busy(true);
+  try { await work(); }
+  catch (error) { el("error").textContent = error.message || "Katia request failed."; }
+  finally { busy(false); }
+}
+
+async function loadSaved() {
+  const version = ++generation;
+  el("list-error").textContent = "";
+  el("saved-status").textContent = "Loading private counts…";
+  el("prev").disabled = true;
+  el("next").disabled = true;
+  try {
+    const data = await json("/api/katia/counts?" + new URLSearchParams({ q: search, offset }));
+    if (version !== generation) return;
+    renderRows("saved", data.rows, false);
+    el("saved-status").textContent = data.rows.length
+      ? `Showing rows ${offset + 1}–${offset + data.rows.length}.`
+      : search ? "No matching private counts." : "No private counts saved yet.";
+    el("prev").disabled = offset === 0;
+    el("next").disabled = !data.hasMore;
+  } catch (error) {
+    if (version !== generation) return;
+    el("saved-status").textContent = "";
+    renderRows("saved", [], false);
+    el("list-error").textContent = error.message || "Could not load private counts.";
+  }
+}
+
+manual.addEventListener("submit", event => {
+  event.preventDefault();
+  const row = Object.fromEntries(new FormData(manual));
+  change(async () => {
+    const result = await json("/api/katia/preview", "POST", { rows: [...draft, row] });
+    draft = result.rows;
+    renderDraft();
+    for (const key of ["number", "name", "quantity", "costUsd"]) manual.elements.namedItem(key).value = "";
+    manual.elements.namedItem("number").focus();
+  });
+});
+
+el("import").addEventListener("submit", event => {
+  event.preventDefault();
+  const file = el("file").files[0];
+  change(async () => {
+    if (draft.length) throw new Error("Save or clear the current review before importing another batch.");
+    if (!file || file.size > 250 * 1024) throw new Error("Choose a CSV up to 250 KiB.");
+    const result = await json("/api/katia/preview", "POST", { csv: await file.text() });
+    draft = result.rows;
+    el("file").value = "";
+    renderDraft();
+  });
+});
+
+el("save").addEventListener("click", () => change(async () => {
+  if (!draft.length) return;
+  const result = await json("/api/katia/counts", "PUT", { rows: draft });
+  draft = [];
+  renderDraft();
+  el("status").textContent = `Saved privately: ${result.accepted} reviewed, ${result.changed} changed. No listings updated.`;
+  search = ""; offset = 0; el("query").value = "";
+  await loadSaved();
+}));
+el("clear").addEventListener("click", () => { if (!pending) { draft = []; renderDraft(); el("error").textContent = ""; } });
+el("search").addEventListener("submit", event => { event.preventDefault(); search = el("query").value.trim(); offset = 0; loadSaved(); });
+el("prev").addEventListener("click", () => { offset = Math.max(0, offset - 100); loadSaved(); });
+el("next").addEventListener("click", () => { offset += 100; loadSaved(); });
+el("logout").addEventListener("click", signOut);
+el("login-logout").addEventListener("click", signOut);
+el("template").addEventListener("click", () => {
+  const url = URL.createObjectURL(new Blob(["game,set,number,name,finish,condition,language,location,quantity,costUsd\r\n"], { type: "text/csv;charset=utf-8" }));
+  const link = document.createElement("a");
+  link.href = url; link.download = "katia-count-template.csv"; link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+});
+
+(async () => {
+  try {
+    const clerk = await loadClerk();
+    if (!clerk.user) { show("login"); clerk.mountSignIn(el("signin"), { forceRedirectUrl: "/katia" }); return; }
+    el("login-logout").hidden = false;
+    const session = await json("/api/session");
+    el("tenant").textContent = session.tenant || "Hekla workspace";
+    show("app");
+    await loadSaved();
+  } catch (error) {
+    show("login");
+    el("login-error").textContent = error.message || "Could not open Katia.";
+  }
+})();
