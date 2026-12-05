@@ -39,12 +39,18 @@ export async function admitTransfer(deps: InboxDeps, id: string, checkOnly = fal
   try { claimed = await inbox.change(org,user,id,"claim"); }
   catch { return {status:409,error:"Another transfer may still be settling. Refresh before trying again."}; }
   if (!claimed) return {status:409,error:"The transfer changed. Refresh before trying again."};
+  // No Airtable write has been attempted. Unwind the admission slot on a
+  // read failure rather than asking the user to find a receipt that cannot exist.
+  let duplicate: boolean;
+  const release = () => inbox.change(org,user,id,"release").catch(() => null);
+  try { duplicate = await deps.hasDuplicate(prepared.card); }
+  catch {
+    return await release() ? {status:502,error:"Could not check the Waitlist. Nothing was added; the transfer is back in review."} : uncertain;
+  }
+  if (duplicate) {
+    return await release() ? {status:409,error:"A matching Hekla row appeared. Nothing was merged or added."} : uncertain;
+  }
   try {
-    // Check again after taking the single admission slot, so two inbox transfers cannot add duplicate rows.
-    if (await deps.hasDuplicate(prepared.card)) {
-      const released = await inbox.change(org,user,id,"release");
-      return released ? {status:409,error:"A matching Hekla row appeared. Nothing was merged or added."} : uncertain;
-    }
     const recordId = await deps.createWaitlist(prepared.card);
     const accepted = await inbox.change(org,user,id,"complete",recordId);
     return accepted ? {status:200,transfer:accepted} : uncertain;
