@@ -30,12 +30,27 @@ function renderRows(target, rows, isDraft) {
   el(target).replaceChildren(...rows.map((row, i) => {
     const tr = document.createElement("tr");
     const cost = isDraft ? row.costUsd : money(row.costCents);
-    for (const value of [
-      [row.name, row.game, row.set, "#" + row.number].filter(Boolean).join(" · "),
+    const details = isDraft ? null : row.details;
+    const displayName = row.name || details?.name;
+    for (const [i, value] of [
+      [displayName, row.game, row.set, "#" + row.number].filter(Boolean).join(" · "),
       row.location, [row.finish, row.condition, row.language].join(" · "), row.quantity, cost === "" ? "—" : "$" + cost,
-    ]) {
+      ...(!isDraft ? [details?.quote ? "$" + money(details.quote.cents) : "—"] : []),
+    ].entries()) {
       const td = document.createElement("td");
       td.textContent = value;
+      if (i === 0 && details) {
+        const meta = document.createElement("small");
+        meta.className = "katia-catalog-meta";
+        meta.textContent = [row.name && row.name !== details.name ? "Catalog: " + details.name : "", details.setName, details.rarity, details.cardType, details.source].filter(Boolean).join(" · ");
+        td.append(meta);
+      }
+      if (i === 5 && details?.quote) {
+        const source = document.createElement("small");
+        source.className = "katia-catalog-meta";
+        source.textContent = [details.quote.source, details.quote.checkedAt.slice(0, 10)].join(" · ");
+        td.append(source);
+      }
       tr.append(td);
     }
     const actions = document.createElement("td");
@@ -51,6 +66,10 @@ function renderRows(target, rows, isDraft) {
     const group = document.createElement("div");
     group.className = "katia-row-actions";
     group.append(button);
+    if (!isDraft && row.key) group.append(action("Look up details", () => change(async () => {
+      await enrichCounts([row.key]);
+      await loadSaved();
+    })));
     if (!isDraft && row.key && row.revision) {
       group.append(action("Remove", () => {
         if (pending || removeDialog.open) return;
@@ -157,6 +176,25 @@ removeDialog.addEventListener("close", () => {
   });
 });
 
+async function enrichCounts(keys) {
+  let matched = 0, attempted = 0, failed = false;
+  for (let i = 0; i < keys.length; i += 4) {
+    el("lookup-status").textContent = `Looking up card details: ${attempted} of ${keys.length} checked…`;
+    const batch = keys.slice(i, i + 4);
+    try {
+      const result = await json("/api/katia/details", "POST", { keys: batch });
+      matched += result.matched;
+    } catch {
+      failed = true;
+      break;
+    }
+    attempted += batch.length;
+  }
+  el("lookup-status").textContent = failed ? "Counts are saved. The lookup couldn't finish. Use Look up details to try again."
+    : matched === keys.length ? `Catalog details updated for ${matched} saved ${matched === 1 ? "count" : "counts"}.`
+    : `Catalog details found for ${matched} of ${keys.length}. Unmatched counts are still saved.`;
+}
+
 el("save").addEventListener("click", () => change(async () => {
   if (!draft.length) return;
   const result = await json("/api/katia/counts", "PUT", { rows: draft });
@@ -165,6 +203,10 @@ el("save").addEventListener("click", () => change(async () => {
   el("status").textContent = `Saved privately: ${result.accepted} reviewed, ${result.changed} changed. No listings updated.`;
   search = ""; offset = 0; el("query").value = "";
   await loadSaved();
+  if (Array.isArray(result.keys) && result.keys.length) {
+    await enrichCounts(result.keys);
+    await loadSaved();
+  }
 }));
 el("clear").addEventListener("click", () => { if (!pending) { draft = []; renderDraft(); el("error").textContent = ""; } });
 el("search").addEventListener("submit", event => { event.preventDefault(); search = el("query").value.trim(); offset = 0; loadSaved(); });

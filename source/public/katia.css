@@ -14,3 +14,5 @@
 .katia-remove-dialog { max-width: min(30rem, calc(100% - 2rem)); color: CanvasText; background: Canvas; border: 1px solid currentColor; border-radius: .75rem; padding: 1.25rem; }
 .katia-remove-dialog::backdrop { background: rgb(0 0 0 / .55); }
 .katia-remove-dialog p { overflow-wrap: anywhere; }
+
+.katia-catalog-meta { display: block; margin-top: .25rem; opacity: .8; }

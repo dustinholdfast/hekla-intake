@@ -88,6 +88,7 @@ import { assetVersion, versionedUrl } from "./assets.ts";
 import { pageAssetRequest } from "./pages.ts";
 import { katiaCsv, KatiaInputError, katiaRows } from "./katia.ts";
 import { isMissingKatia, katiaStore } from "./katiadb.ts";
+import { KATIA_DETAIL_LIMIT, lookupKatiaDetails, type KatiaDetails } from "./katia-catalog.ts";
 import { db, listTenantPlans, listTenants, recordAudit, setCompPlan, tenantById, tenantEnv, tenantForOrg, type AuditAction, type Tenant } from "./tenants.ts";
 
 type Variables = { tenant: Tenant; tenantEnv: Env; userId: string; orgRole: string | null };
@@ -989,7 +990,26 @@ app.put("/api/katia/counts", async (c) => {
   if (!body.ok) return c.json({ error: body.error }, 400);
   const rows = katiaRows(body.value.rows);
   const store = katiaStore((query, args) => db(c.env).query(query, args));
-  return c.json(await store.save(c.var.tenant.id, c.var.userId, rows));
+  return c.json({ ...(await store.save(c.var.tenant.id, c.var.userId, rows)), keys: rows.map(r => r.key) });
+});
+
+app.post("/api/katia/details", async (c) => {
+  const body = await readJson(c, 24_000);
+  if (!body.ok) return c.json({ error: body.error }, 400);
+  const keys = body.value.keys;
+  if (!Array.isArray(keys) || keys.length < 1 || keys.length > KATIA_DETAIL_LIMIT
+      || keys.some(k => typeof k !== "string" || !k || k.length > 4096)) {
+    return c.json({ error: "Choose up to four saved counts to look up." }, 400);
+  }
+  const store = katiaStore((query, args) => db(c.env).query(query, args));
+  const inputs = await store.catalogInputs(c.var.tenant.id, keys);
+  const matches = (await Promise.all(inputs.map(async ({ key, game, set, number, finish, language }) => {
+    if (typeof key !== "string" || typeof game !== "string" || typeof set !== "string" || typeof number !== "string"
+      || typeof finish !== "string" || typeof language !== "string") return null;
+    const details = await lookupKatiaDetails({ game, set, number, finish, language }).catch(() => null);
+    return details ? { key, details } : null;
+  }))).filter((entry): entry is { key: string; details: KatiaDetails } => entry !== null);
+  return c.json({ matched: await store.saveDetails(c.var.tenant.id, matches), requested: new Set(keys).size });
 });
 
 app.delete("/api/katia/counts", async (c) => {

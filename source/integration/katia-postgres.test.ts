@@ -68,3 +68,33 @@ test("remove uses the exact saved identity, tenant and revision; never touches o
     await pg.close();
   }
 });
+
+test("catalog updates are tenant scoped and preserve manual name, cost, quantity and existing quotes", async () => {
+  const pg = new PGlite();
+  try {
+    const sql = async (query: string, params: unknown[]) => (await pg.query<Record<string, unknown>>(query, params)).rows;
+    const a = "00000000-0000-4000-8000-000000000001", b = "00000000-0000-4000-8000-000000000002";
+    await pg.exec("create table tenants (id uuid primary key); create table sample_existing_listing (quantity int); insert into sample_existing_listing values(4)");
+    await sql("insert into tenants values ($1), ($2)", [a, b]);
+    await pg.exec(readFileSync(new URL("../db/migrations/0015_katia_counts.sql", import.meta.url), "utf8"));
+    const store = katiaStore(sql);
+    const [row] = katiaRows([{ game:"Riftbound", set:"OGN", number:"025", name:"My note", finish:"Normal",
+      condition:"NM", language:"English", location:"Bin", quantity:3, costUsd:"0.50" }]);
+    assert.ok(row);
+    await store.save(a,"a",[row]);
+    assert.deepEqual(await store.catalogInputs(b,[row.key]), []);
+    const [input] = await store.catalogInputs(a,[row.key]);
+    assert.equal(input?.number, "025");
+    assert.equal("location" in input!, false);
+    const quote = { cents:172, source:"TCGplayer via RiftHunt", checkedAt:"2026-12-04T00:00:00.000Z" };
+    const details = { name:"Blind Fury", source:"RiftHunt", quote };
+    assert.equal(await store.saveDetails(b,[{key:row.key,details}]), 0);
+    assert.equal(await store.saveDetails(a,[{key:row.key,details}]), 1);
+    assert.equal((await store.save(a,"a",[row])).changed, 0);
+    assert.equal((await store.save(a,"a",[{...row,quantity:1}])).changed, 1);
+    await store.saveDetails(a,[{key:row.key,details:{name:"Blind Fury",source:"RiftHunt",cardType:"Spell"}}]);
+    const [saved] = (await store.list(a,"Blind Fury",0)).rows;
+    assert.deepEqual(saved, {...saved, name:"My note", quantity:1, costCents:50, details:{...details,cardType:"Spell"}});
+    assert.deepEqual(await sql("select quantity from sample_existing_listing", []), [{ quantity: 4 }]);
+  } finally { await pg.close(); }
+});

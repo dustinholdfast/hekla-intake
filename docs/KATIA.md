@@ -20,6 +20,20 @@ This first phase does not stage, publish or adjust listings. A later deliberate
 transfer or listing flow must match exact printings against existing online
 stock and reserve only the chosen quantity.
 
+## Card details and values
+
+Save counts to look up the exact set and collector number. A successful match
+adds the catalog name, set, type and rarity when available. A name you entered
+is preserved. Use **Look up details** on a saved row to fetch missing details
+or refresh its estimate. Counts save before lookup, even if a source is down.
+
+The estimate is a USD reference per card, never the unit cost or a sale price.
+It is not condition-adjusted. Exact printing, supported finish and English
+pricing must match before a value is shown. Riftbound uses RiftHunt's public
+catalog and TCGplayer reference prices; other games use Hekla's card catalogs.
+An unsupported or unpriced printing keeps a blank estimate. A temporary
+lookup failure does not replace an older estimate; check its date.
+
 ## Enable and verify
 
 1. Apply the additive `source/db/migrations/0015_katia_counts.sql` migration in

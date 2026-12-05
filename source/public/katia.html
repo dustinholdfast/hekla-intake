@@ -73,10 +73,12 @@
     </section>
     <section class="panel katia-panel" aria-labelledby="saved-title">
       <div class="panel-head"><h2 id="saved-title">Saved private counts</h2></div>
+      <p class="hint">Catalog estimates are in USD per card, not adjusted for condition. They are not listing prices or your unit cost.</p>
+      <p id="katia-lookup-status" class="hint" role="status"></p>
       <form id="katia-search" class="queue-tools"><input id="katia-query" type="search" maxlength="100" placeholder="Card, set, game, or location" aria-label="Search private counts"><button class="ghost tiny" type="submit">Search</button></form>
       <p id="katia-list-error" class="error" role="alert"></p><p id="katia-saved-status" class="hint" role="status"></p>
       <div class="table-wrap"><table class="admin-table">
-        <thead><tr><th>Card / printing</th><th>Location</th><th>Finish / condition / language</th><th>Count</th><th>Unit cost</th><th>Action</th></tr></thead>
+        <thead><tr><th>Card / printing</th><th>Location</th><th>Finish / condition / language</th><th>Count</th><th>Unit cost</th><th>Est. value / card</th><th>Action</th></tr></thead>
         <tbody id="katia-saved"></tbody>
       </table></div>
       <div class="actions"><button id="katia-prev" class="ghost tiny" type="button" disabled>Previous</button><button id="katia-next" class="ghost tiny" type="button" disabled>Next</button></div>

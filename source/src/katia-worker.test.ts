@@ -16,7 +16,7 @@ test("no listing, intake, or settings routes or scheduled handler are exposed", 
   assert.equal("scheduled" in worker, false);
 });
 test("without configured authentication no count endpoint can read or write", async () => {
-  for (const [method, path] of [["GET","/api/katia/counts"],["PUT","/api/katia/counts"],["DELETE","/api/katia/counts"],["POST","/api/katia/preview"]]) {
+  for (const [method, path] of [["GET","/api/katia/counts"],["PUT","/api/katia/counts"],["DELETE","/api/katia/counts"],["POST","/api/katia/preview"],["POST","/api/katia/details"]]) {
     assert.equal((await run(path!, method)).status, 503);
   }
 });
