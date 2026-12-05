@@ -30,7 +30,7 @@ const COLS = "id, card, qty, cost_cents, state, hekla_record_id";
 export const transferStore = (sql: Sql) => ({
   async list(tenant: string, history = false): Promise<InboxState> {
     const rows = await sql(`select ${COLS} from katia_transfers where tenant_id = $1
-      and ($2 or state in ('review','accepting'))
+      and (state in ('review','accepting') or ($2 and state = 'returned'))
       order by (state in ('review','accepting')) desc, sent_at desc, id limit 100`, [tenant, history]);
     return { transfers: rows as Transfer[] };
   },

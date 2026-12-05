@@ -984,7 +984,8 @@ app.get("/api/katia/counts", async (c) => {
   const raw = c.req.query("offset") ?? "0";
   if (!/^\d{1,7}$/.test(raw)) return c.json({ error: "Invalid page offset." }, 400);
   const store = katiaStore((query, args) => db(c.env).query(query, args));
-  return c.json(await store.list(c.var.tenant.id, (c.req.query("q") ?? "").trim().slice(0, 100), Number(raw)));
+  return c.json(await store.list(c.var.tenant.id, (c.req.query("q") ?? "").trim().slice(0, 100), Number(raw),
+    c.env.KATIA_TRANSFER_ORG === c.var.tenant.clerkOrgId));
 });
 
 app.post("/api/katia/preview", async (c) => {

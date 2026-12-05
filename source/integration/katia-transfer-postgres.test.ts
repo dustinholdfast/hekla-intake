@@ -81,7 +81,24 @@ test("Katia ↔ Hekla round trip isolates tenant, preserves printing and cost, a
     assert.equal((await admitTransfer(makeDeps(),two)).transfer?.hekla_record_id,receipt);
     assert.equal(attempts,1);
     assert.equal(await inbox.change(a,"owner",two,"return"),null);
-    assert.equal((await count.list(a,"",0)).rows[0]?.quantity,2);
+    assert.equal((await count.list(a,"",0,true)).rows[0]?.quantity,2);
+    assert.deepEqual((await transfers.list(a,true)).transfers.map(t=>t.state),["returned"]);
+    assert.equal((await transfers.get(a,two))?.state,"accepted");
+    const third = "00000000-0000-4000-8000-000000000300";
+    const fresh = (await count.list(a,"",0)).rows[0]!;
+    assert.ok(await transfers.reserve(a,"owner",third,row.key,String(fresh.revision),2));
+    assert.equal((await count.list(a,"",0,true)).rows[0]?.quantity,0);
+    assert.ok(await transfers.change(a,"owner",third,"claim"));
+    assert.equal((await count.list(a,"",0,true)).rows[0]?.quantity,0);
+    assert.ok(await transfers.change(a,"owner",third,"complete","rec00000000000002"));
+    assert.equal((await count.list(a,"",0,true)).rows.length,0);
+    assert.equal((await count.list(a,"",0)).rows[0]?.quantity,0);
+    await count.save(b,"other",[{...row,quantity:0}]);
+    assert.equal((await count.list(b,"",0,true)).rows[0]?.quantity,0);
+    await count.save(a,"owner",[{...row,quantity:1}]);
+    assert.equal((await count.list(a,"",0,true)).rows[0]?.quantity,1);
+    await count.save(a,"owner",[{...row,quantity:0}]);
+    assert.equal((await count.list(a,"",0,true)).rows[0]?.quantity,0);
   } finally { await pg.close(); }
 });
 

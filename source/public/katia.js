@@ -217,6 +217,13 @@ async function loadTransfers() {
   }));
 }
 
+const refreshTransferViews = () => change(async () => {
+  await Promise.all([loadTransfers(), loadSaved(true)]);
+});
+el("transfer-refresh").addEventListener("click", refreshTransferViews);
+document.addEventListener("visibilitychange", () => {
+  if (transfersEnabled && document.visibilityState === "visible") refreshTransferViews();
+});
 el("transfer-cancel").addEventListener("click", () => transferDialog.close("cancel"));
 transferDialog.addEventListener("close", () => {
   const row = transferring;

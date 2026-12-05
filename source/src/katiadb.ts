@@ -39,10 +39,24 @@ export function katiaStore(sql: Sql) {
         returning card_location_key`, [tenant, key, revision]);
       return rows.length === 1;
     },
-    async list(tenant: string, search: string, offset: number) {
-      const rows = await sql(`select card_location_key, card, quantity, cost_cents, counted_at, counted_at::text as revision from katia_counts
+    async list(tenant: string, search: string, offset: number, hideAccepted = false) {
+      // Only suppress the exact zero count produced during a completed transfer.
+      // Keep ordinary zero counts, newer recounts and outstanding review rows visible.
+      const acceptedFilter = hideAccepted ? `and not (
+        k.quantity = 0 and exists (
+          select 1 from katia_transfers t
+          where t.tenant_id = k.tenant_id and t.card_location_key = k.card_location_key
+            and t.state = 'accepted' and k.counted_at between t.sent_at and t.changed_at
+        ) and not exists (
+          select 1 from katia_transfers t
+          where t.tenant_id = k.tenant_id and t.card_location_key = k.card_location_key
+            and t.state in ('review', 'accepting')
+        )
+      )` : "";
+      const rows = await sql(`select card_location_key, card, quantity, cost_cents, counted_at, counted_at::text as revision from katia_counts k
         where tenant_id = $1 and ($2 = '' or strpos(lower(concat_ws(' ', card->>'name', card->'details'->>'name', card->'details'->>'setName', card->>'set', card->>'number',
           card->>'game', card->>'finish', card->>'condition', card->>'language', card->>'location')), lower($2)) > 0)
+        ${acceptedFilter}
         order by lower(card->>'location'), lower(card->>'name'), card_location_key
         limit 101 offset $3`, [tenant, search, offset]);
       return {
