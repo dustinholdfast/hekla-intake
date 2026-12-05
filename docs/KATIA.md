@@ -50,4 +50,4 @@ as runtime bindings in the new Worker. Use an isolated Neon branch with the
 appropriate Hekla tenant record and migration 0015 applied before signed-in
 testing. Do not put secrets in Git or build variables. Before using real
 inventory, confirm the Clerk instance accepts the Katia origin and verify the
-signed-in workflow. An unauthenticated request must not see or save counts.
+signed-in workflow. An unauthenticated request must not see, save or remove counts. Before a\nsigned-in removal check, confirm Katia shows the staging workspace and select\nonly a fictional row created for the test.
