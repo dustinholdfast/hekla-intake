@@ -1,0 +1,41 @@
+# Live Hekla deployment. Preserve existing runtime variables configured in Cloudflare.
+#   wrangler secret put AIRTABLE_API_KEY
+#   wrangler secret put CLERK_SECRET_KEY      (sign-in; users and organizations live in Clerk)
+#   wrangler secret put DATABASE_URL          (Neon Postgres; tenants and audit log, see db/migrations)
+# Optional:
+#   wrangler secret put AIRTABLE_PAT          (used if AIRTABLE_API_KEY is unset)
+#   wrangler secret put GEMINI_API_KEY        (AI rank adjustment; rules-only without it)
+# Each tenant's Airtable base, table and bot webhook are rows in the Neon tenants table, not vars.
+
+name = "hekla-intake"
+keep_vars = true
+main = "src/index.ts"
+compatibility_date = "2026-10-01"
+compatibility_flags = ["nodejs_compat"]
+
+[assets]
+directory = "./public"
+binding = "ASSETS"
+run_worker_first = true
+
+# Exposes the deployed version id; used to cache-bust /app.js etc. (?v=<version>) on every deploy.
+[version_metadata]
+binding = "CF_VERSION_METADATA"
+
+# Katia holds transfers outside the Hekla DB. The org must opt in at runtime.
+[[services]]
+binding = "KATIA_INBOX"
+service = "katia"
+entrypoint = "KatiaTransferRPC"
+
+[triggers]
+# One trigger. Every 5 min: sales (CardTrader order poll + Hekla decrements, the reconcile on :00/:15/:30/:45, the
+# optional TCGplayer email at 9 AM America/New_York; each off until its var below is set). Every 10th minute it also
+# runs enrichment. On :00/:15/:30/:45 it also runs the allocation stale-write sweep (read-only toward CardTrader).
+# One schedule keeps it simple; a separate "*/10" or "*/15" is not needed.
+crons = ["*/5 * * * *"]
+
+[observability]
+enabled = true
+head_sampling_rate = 1
+
