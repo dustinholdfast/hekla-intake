@@ -27,7 +27,7 @@ const migrationMissing = (e: unknown) => /katia_transfers.*(does not exist|42P01
 export function registerKatiaTransfers(app: Hono<Scope>) {
   app.get("/api/katia/transfers", async c => {
     if (!enabled(c)) return unavailable(c);
-    try { return c.json(await storeFor(c).list(c.var.tenant.id,true)); }
+    try { return c.json(await storeFor(c).list(c.var.tenant.id)); }
     catch (error) {
       if (!migrationMissing(error)) throw error;
       return c.json({error:"The transfer database is not ready. No counts were changed."},503);

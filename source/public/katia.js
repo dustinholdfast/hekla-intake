@@ -199,7 +199,7 @@ async function loadTransfers() {
     return;
   }
   transfersEnabled = true;
-  el("transfer-status").textContent = data.transfers.length ? "" : "No transfers yet.";
+  el("transfer-status").textContent = data.transfers.length ? "" : "No transfers awaiting review.";
   const state = { review: "Waiting for Hekla review", accepting: "Checking Hekla Waitlist", accepted: "Added to Hekla Waitlist", returned: "Returned to Katia" };
   el("transfer-list").replaceChildren(...data.transfers.map(t => {
     const line = document.createElement("li");
@@ -210,7 +210,7 @@ async function loadTransfers() {
         await json("/api/katia/transfers/" + t.id + "/return","POST",{});
         await loadTransfers();
         await loadSaved();
-        el("status").textContent = "Copies returned to their original private count.";
+        el("status").textContent = "Copies returned to their original private count and removed from this transfer list.";
       });
     }));
     return line;

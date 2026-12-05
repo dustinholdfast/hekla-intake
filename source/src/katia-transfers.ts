@@ -28,10 +28,10 @@ export function transferDraft(t: Pick<Transfer, "id" | "card" | "cost_cents" | "
 
 const COLS = "id, card, qty, cost_cents, state, hekla_record_id";
 export const transferStore = (sql: Sql) => ({
-  async list(tenant: string, history = false): Promise<InboxState> {
+  async list(tenant: string): Promise<InboxState> {
     const rows = await sql(`select ${COLS} from katia_transfers where tenant_id = $1
-      and (state in ('review','accepting') or ($2 and state = 'returned'))
-      order by (state in ('review','accepting')) desc, sent_at desc, id limit 100`, [tenant, history]);
+      and state in ('review','accepting')
+      order by sent_at desc, id limit 100`, [tenant]);
     return { transfers: rows as Transfer[] };
   },
   async get(tenant: string, id: string): Promise<Transfer|null> {

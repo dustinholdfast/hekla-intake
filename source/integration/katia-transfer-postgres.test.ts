@@ -49,6 +49,8 @@ test("Katia ↔ Hekla round trip isolates tenant, preserves printing and cost, a
     assert.equal(await inbox.change(a,"owner",id,"return"),null);
     const [returned] = (await count.list(a,"",0)).rows;
     assert.equal(returned?.quantity,5);
+    assert.equal((await transfers.list(a)).transfers.length,0);
+    assert.equal((await transfers.get(a,id))?.state,"returned");
     assert.equal(returned?.costCents,123);
     const again = await transfers.reserve(a,"owner",two,row.key,String(returned?.revision),3);
     assert.ok(again);
@@ -82,7 +84,7 @@ test("Katia ↔ Hekla round trip isolates tenant, preserves printing and cost, a
     assert.equal(attempts,1);
     assert.equal(await inbox.change(a,"owner",two,"return"),null);
     assert.equal((await count.list(a,"",0,true)).rows[0]?.quantity,2);
-    assert.deepEqual((await transfers.list(a,true)).transfers.map(t=>t.state),["returned"]);
+    assert.deepEqual((await transfers.list(a)).transfers,[]);
     assert.equal((await transfers.get(a,two))?.state,"accepted");
     const third = "00000000-0000-4000-8000-000000000300";
     const fresh = (await count.list(a,"",0)).rows[0]!;
@@ -120,6 +122,7 @@ test("return does not overwrite a conflicting cost or produce a second receipt",
     await count.save(a,"owner",[{...row,quantity:2,costCents:175}]);
     assert.equal(await transfers.change(a,"owner",id,"return"),null);
     assert.equal((await transfers.get(a,id))?.state,"review");
+    assert.equal((await transfers.list(a)).transfers[0]?.id,id);
     assert.equal((await count.list(a,"",0)).rows[0]?.quantity,2);
     assert.equal((await count.list(a,"",0)).rows[0]?.costCents,175);
     await count.save(a,"owner",[{...row,quantity:0,costCents:175}]);
