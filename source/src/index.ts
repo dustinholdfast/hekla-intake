@@ -992,6 +992,21 @@ app.put("/api/katia/counts", async (c) => {
   return c.json(await store.save(c.var.tenant.id, c.var.userId, rows));
 });
 
+app.delete("/api/katia/counts", async (c) => {
+  const body = await readJson(c, 12_000);
+  if (!body.ok) return c.json({ error: body.error }, 400);
+  const { key, revision } = body.value;
+  if (typeof key !== "string" || !key || key.length > 4096
+    || typeof revision !== "string" || !revision || revision.length > 80) {
+    return c.json({ error: "Choose a saved count to remove." }, 400);
+  }
+  const store = katiaStore((query, args) => db(c.env).query(query, args));
+  if (!(await store.remove(c.var.tenant.id, key, revision))) {
+    return c.json({ error: "This saved count changed or was already removed. Review the refreshed counts and try again." }, 409);
+  }
+  return c.json({ removed: true });
+});
+
 app.get("/api/inventory/settings", async (c) => {
   try {
     const loaded = await readInventorySettings(c.env, c.var.tenant.id);

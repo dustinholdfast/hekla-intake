@@ -10,13 +10,13 @@ test("deployment redirects to Katia and sends legacy inventory traffic to Hekla"
   assert.equal((await run("/inventory")).headers.get("Location"), "https://hekla-intake.dustin-eef.workers.dev/inventory");
 });
 test("no listing, intake, or settings routes or scheduled handler are exposed", async () => {
-  for (const [method, path] of [["POST","/api/export/cardtrader/send"],["POST","/api/intake"],["PUT","/api/inventory/settings"],["POST","/api/allocations"],["GET","/sales"],["GET","/api/tcgplayer/pull.csv"]]) {
+  for (const [method, path] of [["POST","/api/export/cardtrader/send"],["POST","/api/intake"],["DELETE","/api/inventory"],["PUT","/api/inventory/settings"],["POST","/api/allocations"],["GET","/sales"],["GET","/api/tcgplayer/pull.csv"]]) {
     assert.equal((await run(path!, method)).status, 404);
   }
   assert.equal("scheduled" in worker, false);
 });
 test("without configured authentication no count endpoint can read or write", async () => {
-  for (const [method, path] of [["GET","/api/katia/counts"],["PUT","/api/katia/counts"],["POST","/api/katia/preview"]]) {
+  for (const [method, path] of [["GET","/api/katia/counts"],["PUT","/api/katia/counts"],["DELETE","/api/katia/counts"],["POST","/api/katia/preview"]]) {
     assert.equal((await run(path!, method)).status, 503);
   }
 });

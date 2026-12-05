@@ -2,7 +2,9 @@
 
 Open **Inventory → Count cards in Katia**. Count by box or binder, enter cards
 manually or import the Katia CSV template, review the batch, then save. Search
-saved counts or use **Recount** to prefill a row. Use consistent set codes,
+saved counts or use **Recount** to prefill a row. Use **Remove**, then confirm,
+to delete just that saved printing at that location. This is different from a
+saved count of zero and does not affect listings. Use consistent set codes,
 collector numbers, finishes, languages and storage labels. Names and USD
 unit costs are optional. No marketplace or CardTrader connection is required.
 
@@ -27,7 +29,8 @@ stock and reserve only the chosen quantity.
 3. Open `/inventory` as a signed-in test workspace, choose Katia, and save a
    small fictional batch. Submit it once again and verify counts do not
    increase. Save the same printing at a second location, then use Recount
-   and confirm the first location is updated without touching the second.
+   and confirm the first location is updated without touching the second. Remove the first
+   test row and verify the second is still present after reloading.
 4. In the test workspace, compare existing listing stock before and after the
    count. No listing calls or changes should occur. Do not use live listings
    for the first test.

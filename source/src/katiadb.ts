@@ -18,14 +18,20 @@ export function katiaStore(sql: Sql) {
       const changed = await sql(SAVE_KATIA_SQL, [tenant, by, JSON.stringify(params)]);
       return { accepted: rows.length, changed: changed.length };
     },
+    async remove(tenant: string, key: string, revision: string) {
+      const rows = await sql(`delete from katia_counts
+        where tenant_id = $1::uuid and card_location_key = $2 and counted_at::text = $3
+        returning card_location_key`, [tenant, key, revision]);
+      return rows.length === 1;
+    },
     async list(tenant: string, search: string, offset: number) {
-      const rows = await sql(`select card, quantity, cost_cents, counted_at from katia_counts
+      const rows = await sql(`select card_location_key, card, quantity, cost_cents, counted_at, counted_at::text as revision from katia_counts
         where tenant_id = $1 and ($2 = '' or strpos(lower(concat_ws(' ', card->>'name', card->>'set', card->>'number',
           card->>'game', card->>'finish', card->>'condition', card->>'language', card->>'location')), lower($2)) > 0)
         order by lower(card->>'location'), lower(card->>'name'), card_location_key
         limit 101 offset $3`, [tenant, search, offset]);
       return {
-        rows: rows.slice(0, 100).map(r => ({ ...(r.card as object), quantity: r.quantity, costCents: r.cost_cents, countedAt: r.counted_at })),
+        rows: rows.slice(0, 100).map(r => ({ ...(r.card as object), quantity: r.quantity, costCents: r.cost_cents, countedAt: r.counted_at, key: r.card_location_key, revision: r.revision })),
         hasMore: rows.length > 100,
       };
     },

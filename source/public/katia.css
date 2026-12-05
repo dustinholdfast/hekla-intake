@@ -9,3 +9,8 @@
 .katia #katia-import .primary { margin-top: .75rem; }
 @media (max-width: 760px) { .katia-inputs { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 425px) { .katia-fields { grid-template-columns: minmax(0, 1fr); } }
+
+.katia-row-actions { display: flex; flex-wrap: wrap; gap: .4rem; }
+.katia-remove-dialog { max-width: min(30rem, calc(100% - 2rem)); color: CanvasText; background: Canvas; border: 1px solid currentColor; border-radius: .75rem; padding: 1.25rem; }
+.katia-remove-dialog::backdrop { background: rgb(0 0 0 / .55); }
+.katia-remove-dialog p { overflow-wrap: anywhere; }

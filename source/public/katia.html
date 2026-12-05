@@ -82,6 +82,17 @@
       <div class="actions"><button id="katia-prev" class="ghost tiny" type="button" disabled>Previous</button><button id="katia-next" class="ghost tiny" type="button" disabled>Next</button></div>
     </section>
   </main>
+  <dialog class="katia-remove-dialog" id="katia-remove-dialog" aria-labelledby="katia-remove-title" aria-describedby="katia-remove-summary katia-remove-note">
+    <form method="dialog">
+      <h2 id="katia-remove-title">Remove this saved count?</h2>
+      <p id="katia-remove-summary"></p>
+      <p id="katia-remove-note">This removes only this printing at this location. Other counts and listings stay unchanged.</p>
+      <div class="actions">
+        <button class="ghost" type="submit" value="cancel" autofocus>Cancel</button>
+        <button class="primary" type="submit" value="remove">Remove count</button>
+      </div>
+    </form>
+  </dialog>
   <script src="/session.js"></script>
   <script src="/katia.js"></script>
 </body>

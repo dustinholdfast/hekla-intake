@@ -22,7 +22,7 @@ export default {
     const publicAsset = view && (PATHS.has(path) || /^\/fonts\/[\w.-]+\.woff2$/.test(path));
     const allowedApi = (request.method === "GET" && ["/api/config", "/api/session", "/api/katia/counts"].includes(path)) ||
       (request.method === "POST" && path === "/api/katia/preview") ||
-      (request.method === "PUT" && path === "/api/katia/counts");
+      (["PUT", "DELETE"].includes(request.method) && path === "/api/katia/counts");
     if (!publicAsset && !allowedApi) return new Response("Not found", { status: 404, headers: { "cache-control": "no-store" } });
     return hekla.fetch(request, env, ctx);
   },

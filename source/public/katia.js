@@ -2,6 +2,8 @@
 
 const el = id => document.getElementById("katia-" + id);
 const manual = el("manual");
+const removeDialog = el("remove-dialog");
+let removing = null;
 let draft = [], pending = false, offset = 0, search = "", generation = 0;
 const money = cents => cents == null ? "" : (cents / 100).toFixed(2);
 
@@ -46,7 +48,19 @@ function renderRows(target, rows, isDraft) {
       manual.elements.namedItem("costUsd").value = cost;
       manual.elements.namedItem("quantity").focus();
     });
-    actions.append(button); tr.append(actions);
+    const group = document.createElement("div");
+    group.className = "katia-row-actions";
+    group.append(button);
+    if (!isDraft && row.key && row.revision) {
+      group.append(action("Remove", () => {
+        if (pending || removeDialog.open) return;
+        removing = row;
+        removeDialog.returnValue = "cancel";
+        el("remove-summary").textContent = `${row.name ? row.name + " · " : ""}${row.game} · ${row.set} #${row.number} · ${row.finish} · ${row.condition} · ${row.language} · ${row.location} (${row.quantity})`;
+        removeDialog.showModal();
+      }));
+    }
+    actions.append(group); tr.append(actions);
     return tr;
   }));
 }
@@ -73,7 +87,7 @@ async function change(work) {
   finally { busy(false); }
 }
 
-async function loadSaved() {
+async function loadSaved(moveBackIfEmpty = false) {
   const version = ++generation;
   el("list-error").textContent = "";
   el("saved-status").textContent = "Loading private counts…";
@@ -82,6 +96,10 @@ async function loadSaved() {
   try {
     const data = await json("/api/katia/counts?" + new URLSearchParams({ q: search, offset }));
     if (version !== generation) return;
+    if (moveBackIfEmpty && !data.rows.length && offset > 0) {
+      offset = Math.max(0, offset - 100);
+      return loadSaved(true);
+    }
     renderRows("saved", data.rows, false);
     el("saved-status").textContent = data.rows.length
       ? `Showing rows ${offset + 1}–${offset + data.rows.length}.`
@@ -118,6 +136,24 @@ el("import").addEventListener("submit", event => {
     draft = result.rows;
     el("file").value = "";
     renderDraft();
+  });
+});
+
+removeDialog.addEventListener("close", () => {
+  const row = removing;
+  removing = null;
+  if (!row || removeDialog.returnValue !== "remove") return;
+  change(async () => {
+    try {
+      await json("/api/katia/counts", "DELETE", { key: row.key, revision: row.revision });
+      el("status").textContent = "Saved count removed. No listings updated.";
+    } catch (error) {
+      await loadSaved(true);
+      el("list-error").textContent = error.message || "Could not remove this saved count.";
+      return;
+    }
+    await loadSaved(true);
+    if (!el("list-error").textContent) el("query").focus();
   });
 });
 

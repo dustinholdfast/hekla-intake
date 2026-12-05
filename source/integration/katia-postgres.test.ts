@@ -33,3 +33,38 @@ test("private count persists, replaces rather than increments, isolates tenant, 
     await pg.close();
   }
 });
+
+test("remove uses the exact saved identity, tenant and revision; never touches other counts or listings", async () => {
+  const pg = new PGlite();
+  try {
+    const sql = async (query: string, params: unknown[]) => (await pg.query<Record<string, unknown>>(query, params)).rows;
+    const a = "00000000-0000-4000-8000-000000000001";
+    const b = "00000000-0000-4000-8000-000000000002";
+    await pg.exec("create table tenants (id uuid primary key); create table sample_existing_listing (quantity int); insert into sample_existing_listing values(4)");
+    await sql("insert into tenants values ($1), ($2)", [a, b]);
+    await pg.exec(readFileSync(new URL("../db/migrations/0015_katia_counts.sql", import.meta.url), "utf8"));
+    const store = katiaStore(sql);
+    const card = { game: "Riftbound", set: "DEMO", number: "004", name: "Test", finish: "Normal",
+      condition: "NM", language: "English", location: "Box A", quantity: 3 };
+    const [target, elsewhere] = katiaRows([card, { ...card, location: "Box B" }]);
+    assert.ok(target && elsewhere);
+    await store.save(a, "one", [target, elsewhere]);
+    await store.save(b, "two", [target]);
+    const before = (await store.list(a, "Box A", 0)).rows[0]!;
+    assert.equal(before.key, target.key);
+    assert.equal(typeof before.revision, "string");
+    await store.save(a, "one", [{ ...target, quantity: 2 }]);
+    const fresh = (await store.list(a, "Box A", 0)).rows[0]!;
+    assert.notEqual(fresh.revision, before.revision);
+    assert.equal(await store.remove(a, target.key, String(before.revision)), false);
+    assert.equal(await store.remove(b, target.key, String(fresh.revision)), false);
+    assert.equal(await store.remove(a, target.key, String(fresh.revision)), true);
+    assert.equal(await store.remove(a, target.key, String(fresh.revision)), false);
+    assert.equal((await store.list(a, "", 0)).rows.length, 1);
+    assert.equal((await store.list(a, "Box B", 0)).rows[0]?.quantity, 3);
+    assert.equal((await store.list(b, "Box A", 0)).rows[0]?.quantity, 3);
+    assert.deepEqual(await sql("select quantity from sample_existing_listing", []), [{ quantity: 4 }]);
+  } finally {
+    await pg.close();
+  }
+});
