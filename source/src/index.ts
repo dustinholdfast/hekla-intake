@@ -978,14 +978,14 @@ app.get("/api/katia/counts", async (c) => {
 });
 
 app.post("/api/katia/preview", async (c) => {
-  const body = await readJson(c);
+  const body = await readJson(c, 600_000);
   if (!body.ok) return c.json({ error: body.error }, 400);
   const rows = katiaRows(body.value.csv === undefined ? body.value.rows : katiaCsv(body.value.csv));
   return c.json({ rows: rows.map(({ key: _key, costCents, ...row }) => ({ ...row, costUsd: costCents == null ? "" : (costCents / 100).toFixed(2) })) });
 });
 
 app.put("/api/katia/counts", async (c) => {
-  const body = await readJson(c);
+  const body = await readJson(c, 600_000);
   if (!body.ok) return c.json({ error: body.error }, 400);
   const rows = katiaRows(body.value.rows);
   const store = katiaStore((query, args) => db(c.env).query(query, args));
@@ -1792,14 +1792,14 @@ function mailtoLink(message: string): string {
   return `mailto:?subject=${encodeURIComponent("Hekla intake")}&body=${encodeURIComponent(message)}`;
 }
 
-async function readJson(c: { req: { text: () => Promise<string> } }): Promise<{ ok: true; value: Record<string, unknown> } | { ok: false; error: string }> {
+async function readJson(c: { req: { text: () => Promise<string> } }, maxLength = 100_000): Promise<{ ok: true; value: Record<string, unknown> } | { ok: false; error: string }> {
   let text = "";
   try {
     text = await c.req.text();
   } catch {
     return { ok: false, error: "Could not read the request." };
   }
-  if (text.length > 100_000) return { ok: false, error: "Request is too large." };
+  if (text.length > maxLength) return { ok: false, error: "Request is too large." };
   if (!text.trim()) return { ok: true, value: {} };
   try {
     const value = JSON.parse(text) as unknown;

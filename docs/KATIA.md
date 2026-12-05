@@ -31,3 +31,20 @@ stock and reserve only the chosen quantity.
 4. In the test workspace, compare existing listing stock before and after the
    count. No listing calls or changes should occur. Do not use live listings
    for the first test.
+
+## Separate Cloudflare Worker
+
+Katia's standalone configuration is `source/wrangler.katia.toml`, with
+Worker name `katia` and no scheduled tasks. The deployment entry point allows
+only Katia’s page, assets, and authenticated API, so it cannot serve Hekla’s
+webhooks, intake writes, or listing routes. From the `source` directory, use
+`npx wrangler deploy --config wrangler.katia.toml` (also the Workers Builds
+deploy command). Use the exact branch intended for Katia and disable previews.
+Keep the production Hekla Worker configuration unchanged.
+
+Configure `CLERK_PUBLISHABLE_KEY`, `CLERK_SECRET_KEY`, and `DATABASE_URL`
+as runtime bindings in the new Worker. Use an isolated Neon branch with the
+appropriate Hekla tenant record and migration 0015 applied before signed-in
+testing. Do not put secrets in Git or build variables. Before using real
+inventory, confirm the Clerk instance accepts the Katia origin and verify the
+signed-in workflow. An unauthenticated request must not see or save counts.
