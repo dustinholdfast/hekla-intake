@@ -63,6 +63,14 @@ test("Katia ↔ Hekla round trip isolates tenant, preserves printing and cost, a
     assert.equal(attempts,0);
     assert.equal((await admitTransfer({...makeDeps(),hasDuplicate: async () => true},two)).status,409);
     assert.equal((await inbox.get(a,two))?.state,"review");
+    let lookups = 0;
+    const prewriteFailure = await admitTransfer({...makeDeps(),hasDuplicate:async () => {
+      if (++lookups === 2) throw new Error("Failed verifying the Waitlist before writing");
+      return false;
+    }},two);
+    assert.match(prewriteFailure.error ?? "",/back in review/);
+    assert.equal(attempts,0);
+    assert.equal((await inbox.get(a,two))?.state,"review");
     assert.equal((await admitTransfer(makeDeps(),two)).status,502);
     assert.equal((await inbox.get(a,two))?.state,"accepting");
     assert.equal(await inbox.change(a,"owner",two,"return"),null);
