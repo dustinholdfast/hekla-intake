@@ -21,6 +21,12 @@ run_worker_first = true
 [version_metadata]
 binding = "CF_VERSION_METADATA"
 
+# Katia holds transfers outside the Hekla DB. The org must opt in at runtime.
+[[services]]
+binding = "KATIA_INBOX"
+service = "katia"
+entrypoint = "KatiaTransferRPC"
+
 [triggers]
 # One trigger. Every 5 min: sales (CardTrader order poll + Hekla decrements, the reconcile on :00/:15/:30/:45, the
 # optional TCGplayer email at 9 AM America/New_York; each off until its var below is set). Every 10th minute it also

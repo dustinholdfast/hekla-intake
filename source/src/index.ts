@@ -88,6 +88,8 @@ import { assetVersion, versionedUrl } from "./assets.ts";
 import { pageAssetRequest } from "./pages.ts";
 import { db, listTenantPlans, listTenants, recordAudit, setCompPlan, tenantById, tenantEnv, tenantForOrg, type AuditAction, type Tenant } from "./tenants.ts";
 
+import { registerHeklaInbox } from "./transfer-routes.ts";
+
 type Variables = { tenant: Tenant; tenantEnv: Env; userId: string; orgRole: string | null };
 const app = new Hono<{ Bindings: Env; Variables: Variables }>();
 
@@ -421,6 +423,12 @@ app.get("/api/summary", async (c) => {
   const game = readGame(c.req.query("game"));
   if (!game) return c.json({ error: gameError() }, 400);
   return c.json(await summary(c.var.tenantEnv, game));
+});
+
+registerHeklaInbox(app, async (c, draft, recordId, transferId) => {
+  await noteIntakeLedger(c, { recordId, qtyBefore: 0, addQty: draft.qty, costBasisUsd: draft.costBasisUsd ?? null,
+    status: "Waitlist", identityKey: intakeIdentityKey(draft), card: draft, eventId: transferId, note: "Katia transfer." });
+  audit(c, "create", [{ id: recordId }]);
 });
 
 app.get("/api/queue", async (c) => {
