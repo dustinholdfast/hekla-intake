@@ -91,6 +91,8 @@ import { isMissingKatia, katiaStore } from "./katiadb.ts";
 import { KATIA_DETAIL_LIMIT, lookupKatiaDetails, type KatiaDetails } from "./katia-catalog.ts";
 import { db, listTenantPlans, listTenants, recordAudit, setCompPlan, tenantById, tenantEnv, tenantForOrg, type AuditAction, type Tenant } from "./tenants.ts";
 
+import { registerHeklaInbox, registerKatiaTransfers } from "./transfer-routes.ts";
+
 type Variables = { tenant: Tenant; tenantEnv: Env; userId: string; orgRole: string | null };
 const app = new Hono<{ Bindings: Env; Variables: Variables }>();
 
@@ -970,7 +972,15 @@ app.delete("/api/connections/resend", async (c) => {
   return c.json({ resend: { connected: false } });
 });
 
-// Tenant-scoped private counts. No Airtable, listing queue, webhook or marketplace writes.
+registerKatiaTransfers(app);
+registerHeklaInbox(app, async (c, draft, recordId, transferId) => {
+  await noteIntakeLedger(c, { recordId, qtyBefore: 0, addQty: draft.qty, costBasisUsd: draft.costBasisUsd ?? null,
+    status: "Waitlist", identityKey: intakeIdentityKey(draft), card: draft, eventId: transferId, note: "Katia transfer." });
+  audit(c, "create", [{ id: recordId }]);
+});
+
+// Private count routes never publish, send webhooks, or write to the listing queue.
+app.get("/api/katia/counts", async (c) => {
 app.get("/api/katia/counts", async (c) => {
   const raw = c.req.query("offset") ?? "0";
   if (!/^\d{1,7}$/.test(raw)) return c.json({ error: "Invalid page offset." }, 400);

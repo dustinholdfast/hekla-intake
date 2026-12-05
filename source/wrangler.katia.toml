@@ -1,5 +1,5 @@
 name = "katia"
-main = "src/katia-worker.ts"
+main = "src/katia-entry.ts"
 compatibility_date = "2026-10-01"
 compatibility_flags = ["nodejs_compat"]
 workers_dev = true

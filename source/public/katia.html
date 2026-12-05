@@ -83,7 +83,22 @@
       </table></div>
       <div class="actions"><button id="katia-prev" class="ghost tiny" type="button" disabled>Previous</button><button id="katia-next" class="ghost tiny" type="button" disabled>Next</button></div>
     </section>
+    <section id="katia-transfer-panel" class="panel katia-panel" hidden aria-labelledby="katia-transfer-title">
+      <div class="panel-head"><h2 id="katia-transfer-title">Transfers to Hekla</h2><a id="katia-transfer-link" href="https://hekla-intake.dustin-eef.workers.dev/#katia-inbox-panel">Open Hekla transfer inbox</a></div>
+      <p class="hint">Move the selected copies to a separate pile. They leave the private count while Hekla reviews them. You can return them before adding them to the Waitlist.</p>
+      <p id="katia-transfer-status" role="status" class="hint"></p>
+      <ul id="katia-transfer-list"></ul>
+    </section>
   </main>
+  <dialog id="katia-transfer-dialog" class="katia-remove-dialog" aria-labelledby="katia-transfer-heading">
+    <form method="dialog">
+      <h2 id="katia-transfer-heading">Send to Hekla for review</h2>
+      <p id="katia-transfer-card"></p>
+      <label>Copies to move <input id="katia-transfer-qty" type="number" min="1" max="250" step="1" inputmode="numeric" required></label>
+      <p>These copies will leave your private count, but nothing will be listed.</p>
+      <div class="actions"><button id="katia-transfer-cancel" type="button" class="ghost">Cancel</button><button value="send" class="primary">Send for review</button></div>
+    </form>
+  </dialog>
   <dialog class="katia-remove-dialog" id="katia-remove-dialog" aria-labelledby="katia-remove-title" aria-describedby="katia-remove-summary katia-remove-note">
     <form method="dialog">
       <h2 id="katia-remove-title">Remove this saved count?</h2>

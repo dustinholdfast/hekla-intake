@@ -4,6 +4,8 @@ const el = id => document.getElementById("katia-" + id);
 const manual = el("manual");
 const removeDialog = el("remove-dialog");
 let removing = null;
+let transferring = null, transfersEnabled = false;
+const transferDialog = el("transfer-dialog");
 let draft = [], pending = false, offset = 0, search = "", generation = 0;
 const money = cents => cents == null ? "" : (cents / 100).toFixed(2);
 
@@ -77,6 +79,18 @@ function renderRows(target, rows, isDraft) {
         removeDialog.returnValue = "cancel";
         el("remove-summary").textContent = `${row.name ? row.name + " · " : ""}${row.game} · ${row.set} #${row.number} · ${row.finish} · ${row.condition} · ${row.language} · ${row.location} (${row.quantity})`;
         removeDialog.showModal();
+      }));
+    }
+    if (!isDraft && transfersEnabled && row.quantity > 0 && row.key && row.revision) {
+      group.append(action("Send to Hekla", () => {
+        if (pending || transferDialog.open) return;
+        transferring = row;
+        transferDialog.returnValue = "cancel";
+        el("transfer-card").textContent = [displayName, row.game, row.set + " #" + row.number, row.finish, row.condition, row.language, row.location].filter(Boolean).join(" · ");
+        el("transfer-qty").max = Math.min(250, row.quantity);
+        el("transfer-qty").value = 1;
+        transferDialog.showModal();
+        el("transfer-qty").focus();
       }));
     }
     actions.append(group); tr.append(actions);
@@ -176,6 +190,51 @@ removeDialog.addEventListener("close", () => {
   });
 });
 
+async function loadTransfers() {
+  const { response, data } = await api("/api/katia/transfers");
+  if (response.status === 404) return;
+  el("transfer-panel").hidden = false;
+  if (!response.ok) {
+    el("transfer-status").textContent = data.error || "Could not check transfers.";
+    return;
+  }
+  transfersEnabled = true;
+  el("transfer-status").textContent = data.transfers.length ? "" : "No transfers yet.";
+  const state = { review: "Waiting for Hekla review", accepting: "Checking Hekla Waitlist", accepted: "Added to Hekla Waitlist", returned: "Returned to Katia" };
+  el("transfer-list").replaceChildren(...data.transfers.map(t => {
+    const line = document.createElement("li");
+    line.textContent = [t.card.name || t.card.details?.name, t.card.set + " #" + t.card.number, t.card.finish, t.card.location, t.qty + " copies", state[t.state]].filter(Boolean).join(" · ");
+    if (t.state === "review") line.append(" ", action("Return to Katia", () => {
+      if (pending || !window.confirm("Return these copies to their original Katia location?")) return;
+      change(async () => {
+        await json("/api/katia/transfers/" + t.id + "/return","POST",{});
+        await loadTransfers();
+        await loadSaved();
+        el("status").textContent = "Copies returned to their original private count.";
+      });
+    }));
+    return line;
+  }));
+}
+
+el("transfer-cancel").addEventListener("click", () => transferDialog.close("cancel"));
+transferDialog.addEventListener("close", () => {
+  const row = transferring;
+  transferring = null;
+  if (!row || transferDialog.returnValue !== "send") return;
+  const id = crypto.randomUUID();
+  const qty = el("transfer-qty").valueAsNumber;
+  change(async () => {
+    try {
+      await json("/api/katia/transfers","POST",{id,key:row.key,revision:row.revision,qty});
+      el("status").textContent = "Sent to Hekla for review. Nothing was listed.";
+    } finally {
+      await loadTransfers();
+      await loadSaved();
+    }
+  });
+});
+
 async function enrichCounts(keys) {
   let matched = 0, attempted = 0, failed = false;
   for (let i = 0; i < keys.length; i += 4) {
@@ -229,6 +288,7 @@ el("template").addEventListener("click", () => {
     const session = await json("/api/session");
     el("tenant").textContent = session.tenant || "Hekla workspace";
     show("app");
+    await loadTransfers().catch(() => {});
     await loadSaved();
   } catch (error) {
     show("login");

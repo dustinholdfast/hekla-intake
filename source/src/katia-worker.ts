@@ -20,8 +20,8 @@ export default {
       });
     }
     const publicAsset = view && (PATHS.has(path) || /^\/fonts\/[\w.-]+\.woff2$/.test(path));
-    const allowedApi = (request.method === "GET" && ["/api/config", "/api/session", "/api/katia/counts"].includes(path)) ||
-      (request.method === "POST" && ["/api/katia/preview", "/api/katia/details"].includes(path)) ||
+    const allowedApi = (request.method === "GET" && ["/api/config", "/api/session", "/api/katia/counts", "/api/katia/transfers"].includes(path)) ||
+      (request.method === "POST" && (["/api/katia/preview", "/api/katia/details", "/api/katia/transfers"].includes(path) || /^\/api\/katia\/transfers\/[a-f0-9-]{36}\/return$/i.test(path))) ||
       (["PUT", "DELETE"].includes(request.method) && path === "/api/katia/counts");
     if (!publicAsset && !allowedApi) return new Response("Not found", { status: 404, headers: { "cache-control": "no-store" } });
     return hekla.fetch(request, env, ctx);
