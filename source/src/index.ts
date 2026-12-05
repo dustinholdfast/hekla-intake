@@ -981,7 +981,6 @@ registerHeklaInbox(app, async (c, draft, recordId, transferId) => {
 
 // Private count routes never publish, send webhooks, or write to the listing queue.
 app.get("/api/katia/counts", async (c) => {
-app.get("/api/katia/counts", async (c) => {
   const raw = c.req.query("offset") ?? "0";
   if (!/^\d{1,7}$/.test(raw)) return c.json({ error: "Invalid page offset." }, 400);
   const store = katiaStore((query, args) => db(c.env).query(query, args));
