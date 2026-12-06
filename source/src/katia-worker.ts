@@ -3,7 +3,7 @@ import hekla from "./index.ts";
 
 const HEKLA = "https://hekla-intake.dustin-eef.workers.dev";
 const PATHS = new Set(["/katia", "/katia.js", "/katia.css", "/session.js", "/app.css",
-  "/favicon.ico", "/hekla-logo-dark.png", "/hekla-icon-dark.png"]);
+  "/favicon.ico", "/katia-wordmark-dark.webp", "/hekla-icon-dark.png"]);
 
 export default {
   fetch(request: Request, env: Env, ctx: ExecutionContext): Response | Promise<Response> {

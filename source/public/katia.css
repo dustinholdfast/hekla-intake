@@ -1,3 +1,12 @@
+.katia-wordmark { display: block; height: auto; width: min(100%, 13rem); }
+.login-card .katia-wordmark { margin: 0 auto; }
+.katia .katia-heading { align-items: center; flex-wrap: wrap; gap: .3rem .8rem; }
+.katia-heading h1 { max-width: 100%; }
+.katia-heading .katia-wordmark { width: min(100%, 10rem); }
+@media (max-width: 520px) {
+  .katia .katia-heading .lede { flex: 1 0 100%; white-space: normal; }
+}
+
 .katia-notice { border: 1px solid currentColor; border-radius: .6rem; padding: .75rem 1rem; }
 .katia-inputs { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 1rem; align-items: start; }
 .katia-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .8rem; margin-bottom: 1rem; }
