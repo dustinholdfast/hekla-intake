@@ -35,6 +35,12 @@
 
     <main>
       <h1 class="sr">Buy / Intake</h1>
+      <section class="panel" id="katia-inbox-panel" hidden aria-labelledby="katia-inbox-title">
+        <div class="panel-head"><h2 id="katia-inbox-title">From Katia</h2><button id="katia-inbox-refresh" type="button" class="ghost tiny">Refresh transfers</button></div>
+        <p class="hint">Add cards to your Waiting to list queue, or send them back to the original Katia count. Nothing here publishes a listing.</p>
+        <p id="katia-inbox-status" role="status"></p>
+        <ul id="katia-inbox-rows"></ul>
+      </section>
       <div class="layout">
         <section class="panel" id="quick-add">
           <div class="panel-head">
@@ -258,5 +264,6 @@
   <script src="/session.js"></script>
   <script src="/app.js"></script>
   <script src="/export.js"></script>
+  <script src="/hekla-inbox.js"></script>
 </body>
 </html>

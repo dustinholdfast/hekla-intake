@@ -485,3 +485,10 @@ export async function createRecordRaw(env: Env, fields: Record<string, unknown>)
   if (!body.id) throw new AirtableError("Airtable did not return the restored record.", 502);
   return body.id;
 }
+
+/** Recover a confirmed positive outcome only. An absent marker is not proof a write failed. */
+export async function katiaTransferReceipt(env: Env, marker: string): Promise<string | null> {
+  if (!/^Katia transfer [0-9a-f-]{36}$/i.test(marker)) return null;
+  const { records, truncated } = await listRecords(env, `{Notes}=${formulaString(marker)}`, ["Notes"]);
+  return !truncated && records.length === 1 && records[0]?.fields.Notes === marker ? records[0].id : null;
+}

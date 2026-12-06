@@ -86,7 +86,12 @@ import { parseBulk, type ParsedRow } from "./parse.ts";
 import { canonicalGame, CONDITIONS, effectiveGame, FINISHES, FINISHES_BY_GAME, GAMES, isStatus, RARITIES, SETS, type Game } from "./sets.ts";
 import { assetVersion, versionedUrl } from "./assets.ts";
 import { pageAssetRequest } from "./pages.ts";
+import { katiaCsv, KatiaInputError, katiaRows } from "./katia.ts";
+import { isMissingKatia, KATIA_FILTER_LIMITS, katiaStore } from "./katiadb.ts";
+import { KATIA_DETAIL_LIMIT, lookupKatiaArtwork, lookupKatiaDetails, type KatiaDetails } from "./katia-catalog.ts";
 import { db, listTenantPlans, listTenants, recordAudit, setCompPlan, tenantById, tenantEnv, tenantForOrg, type AuditAction, type Tenant } from "./tenants.ts";
+
+import { registerHeklaInbox, registerKatiaTransfers } from "./transfer-routes.ts";
 
 type Variables = { tenant: Tenant; tenantEnv: Env; userId: string; orgRole: string | null };
 const app = new Hono<{ Bindings: Env; Variables: Variables }>();
@@ -967,6 +972,87 @@ app.delete("/api/connections/resend", async (c) => {
   return c.json({ resend: { connected: false } });
 });
 
+registerKatiaTransfers(app);
+registerHeklaInbox(app, async (c, draft, recordId, transferId) => {
+  await noteIntakeLedger(c, { recordId, qtyBefore: 0, addQty: draft.qty, costBasisUsd: draft.costBasisUsd ?? null,
+    status: "Waitlist", identityKey: intakeIdentityKey(draft), card: draft, eventId: transferId, note: "Katia transfer." });
+  audit(c, "create", [{ id: recordId }]);
+});
+
+// Private count routes never publish, send webhooks, or write to the listing queue.
+app.get("/api/katia/counts", async (c) => {
+  const raw = c.req.query("offset") ?? "0";
+  if (!/^\d{1,7}$/.test(raw)) return c.json({ error: "Invalid page offset." }, 400);
+  const store = katiaStore((query, args) => db(c.env).query(query, args));
+  const tenant = c.var.tenant;
+  const hideAccepted = c.env.KATIA_TRANSFER_ORG === tenant.clerkOrgId;
+  const filters = Object.fromEntries(Object.entries(KATIA_FILTER_LIMITS).map(([field, max]) =>
+    [field, (c.req.query(field) ?? "").trim().normalize("NFC").slice(0, max)]));
+  const [counts, options] = await Promise.all([
+    store.list(tenant.id, (c.req.query("q") ?? "").trim().slice(0, 100), Number(raw), hideAccepted, filters),
+    c.req.query("options") === "1" ? store.filterOptions(tenant.id, hideAccepted) : undefined,
+  ]);
+  return c.json({ ...counts, options });
+});
+
+app.post("/api/katia/preview", async (c) => {
+  const body = await readJson(c, 600_000);
+  if (!body.ok) return c.json({ error: body.error }, 400);
+  const rows = katiaRows(body.value.csv === undefined ? body.value.rows : katiaCsv(body.value.csv));
+  return c.json({ rows: rows.map(({ key: _key, costCents, ...row }) => ({ ...row, costUsd: costCents == null ? "" : (costCents / 100).toFixed(2) })) });
+});
+
+app.put("/api/katia/counts", async (c) => {
+  const body = await readJson(c, 600_000);
+  if (!body.ok) return c.json({ error: body.error }, 400);
+  const rows = katiaRows(body.value.rows);
+  const store = katiaStore((query, args) => db(c.env).query(query, args));
+  return c.json({ ...(await store.save(c.var.tenant.id, c.var.userId, rows)), keys: rows.map(r => r.key) });
+});
+
+app.post("/api/katia/details", async (c) => {
+  const body = await readJson(c, 24_000);
+  if (!body.ok) return c.json({ error: body.error }, 400);
+  const keys = body.value.keys;
+  if (!Array.isArray(keys) || keys.length < 1 || keys.length > KATIA_DETAIL_LIMIT
+      || keys.some(k => typeof k !== "string" || !k || k.length > 4096)) {
+    return c.json({ error: "Choose up to four saved counts to look up." }, 400);
+  }
+  const store = katiaStore((query, args) => db(c.env).query(query, args));
+  const inputs = await store.catalogInputs(c.var.tenant.id, keys);
+  if (body.value.gallery === true) {
+    const artwork = (await Promise.all(inputs.map(async ({ key, game, set, number, finish, language }) => {
+      if (typeof key !== "string" || typeof game !== "string" || typeof set !== "string" || typeof number !== "string"
+        || typeof finish !== "string" || typeof language !== "string") return null;
+      return { key, art: await lookupKatiaArtwork({ game, set, number, finish, language }).catch(() => null) };
+    }))).filter(entry => entry !== null);
+    // Browsing reads the inventory; only the explicit detail lookup below persists anything.
+    return c.json({ artwork });
+  }
+  const matches = (await Promise.all(inputs.map(async ({ key, game, set, number, finish, language }) => {
+    if (typeof key !== "string" || typeof game !== "string" || typeof set !== "string" || typeof number !== "string"
+      || typeof finish !== "string" || typeof language !== "string") return null;
+    const details = await lookupKatiaDetails({ game, set, number, finish, language }).catch(() => null);
+    return details ? { key, details } : null;
+  }))).filter((entry): entry is { key: string; details: KatiaDetails } => entry !== null);
+  return c.json({ matched: await store.saveDetails(c.var.tenant.id, matches), requested: new Set(keys).size });
+});
+
+app.delete("/api/katia/counts", async (c) => {
+  const body = await readJson(c, 12_000);
+  if (!body.ok) return c.json({ error: body.error }, 400);
+  const { key, revision } = body.value;
+  if (typeof key !== "string" || !key || key.length > 4096
+    || typeof revision !== "string" || !revision || revision.length > 80) {
+    return c.json({ error: "Choose a saved count to remove." }, 400);
+  }
+  const store = katiaStore((query, args) => db(c.env).query(query, args));
+  if (!(await store.remove(c.var.tenant.id, key, revision))) {
+    return c.json({ error: "This saved count changed or was already removed. Review the refreshed counts and try again." }, 409);
+  }
+  return c.json({ removed: true });
+});
+
 app.get("/api/inventory/settings", async (c) => {
   try {
     const loaded = await readInventorySettings(c.env, c.var.tenant.id);
@@ -1557,6 +1643,8 @@ app.get("*", async (c) => {
 });
 
 app.onError((error, c) => {
+  if (error instanceof KatiaInputError) return c.json({ error: error.message }, 400);
+  if (isMissingKatia(error)) return c.json({ error: "Katia is not enabled in this database yet. No counts were saved." }, 503);
   if (error instanceof PurchaseSafetyError) return c.json({ error: error.message }, error.status);
   if (error.message.includes('purchase_no_longer_accepted')) return c.json({ error: 'This purchase is no longer an editable draft.' }, 409);
   if (error instanceof InventoryReadError) return c.json({ error: error.message }, 503);
@@ -1765,14 +1853,14 @@ function mailtoLink(message: string): string {
   return `mailto:?subject=${encodeURIComponent("Hekla intake")}&body=${encodeURIComponent(message)}`;
 }
 
-async function readJson(c: { req: { text: () => Promise<string> } }): Promise<{ ok: true; value: Record<string, unknown> } | { ok: false; error: string }> {
+async function readJson(c: { req: { text: () => Promise<string> } }, maxLength = 100_000): Promise<{ ok: true; value: Record<string, unknown> } | { ok: false; error: string }> {
   let text = "";
   try {
     text = await c.req.text();
   } catch {
     return { ok: false, error: "Could not read the request." };
   }
-  if (text.length > 100_000) return { ok: false, error: "Request is too large." };
+  if (text.length > maxLength) return { ok: false, error: "Request is too large." };
   if (!text.trim()) return { ok: true, value: {} };
   try {
     const value = JSON.parse(text) as unknown;
