@@ -13,6 +13,11 @@
 .katia label { display: grid; align-content: start; gap: .3rem; }
 .katia label small { display: contents; }
 .katia label :is(input, select) { width: 100%; min-width: 0; box-sizing: border-box; }
+.katia-filters { display: grid; gap: .7rem; padding: .8rem; border: 1px solid var(--line); border-radius: .65rem; }
+.katia-filter-search { display: flex; flex-wrap: wrap; align-items: end; gap: .45rem; }
+.katia-filter-search label { flex: 1 1 16rem; min-width: 0; }
+.katia-filter-search button { min-height: 2.35rem; }
+.katia-filter-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr)); gap: .55rem; }
 .katia-panel { margin-top: 1rem; }
 .katia .table-wrap { margin-block: .55rem; }
 .katia #katia-import .primary { margin-top: .75rem; }

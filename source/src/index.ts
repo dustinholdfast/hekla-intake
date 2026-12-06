@@ -87,7 +87,7 @@ import { canonicalGame, CONDITIONS, effectiveGame, FINISHES, FINISHES_BY_GAME, G
 import { assetVersion, versionedUrl } from "./assets.ts";
 import { pageAssetRequest } from "./pages.ts";
 import { katiaCsv, KatiaInputError, katiaRows } from "./katia.ts";
-import { isMissingKatia, katiaStore } from "./katiadb.ts";
+import { isMissingKatia, KATIA_FILTER_LIMITS, katiaStore } from "./katiadb.ts";
 import { KATIA_DETAIL_LIMIT, lookupKatiaArtwork, lookupKatiaDetails, type KatiaDetails } from "./katia-catalog.ts";
 import { db, listTenantPlans, listTenants, recordAudit, setCompPlan, tenantById, tenantEnv, tenantForOrg, type AuditAction, type Tenant } from "./tenants.ts";
 
@@ -984,8 +984,15 @@ app.get("/api/katia/counts", async (c) => {
   const raw = c.req.query("offset") ?? "0";
   if (!/^\d{1,7}$/.test(raw)) return c.json({ error: "Invalid page offset." }, 400);
   const store = katiaStore((query, args) => db(c.env).query(query, args));
-  return c.json(await store.list(c.var.tenant.id, (c.req.query("q") ?? "").trim().slice(0, 100), Number(raw),
-    c.env.KATIA_TRANSFER_ORG === c.var.tenant.clerkOrgId));
+  const tenant = c.var.tenant;
+  const hideAccepted = c.env.KATIA_TRANSFER_ORG === tenant.clerkOrgId;
+  const filters = Object.fromEntries(Object.entries(KATIA_FILTER_LIMITS).map(([field, max]) =>
+    [field, (c.req.query(field) ?? "").trim().normalize("NFC").slice(0, max)]));
+  const [counts, options] = await Promise.all([
+    store.list(tenant.id, (c.req.query("q") ?? "").trim().slice(0, 100), Number(raw), hideAccepted, filters),
+    c.req.query("options") === "1" ? store.filterOptions(tenant.id, hideAccepted) : undefined,
+  ]);
+  return c.json({ ...counts, options });
 });
 
 app.post("/api/katia/preview", async (c) => {

@@ -43,7 +43,7 @@
             <label>Finish<select name="finish" required><option>Normal</option><option>Foil</option><option>Special</option></select></label>
             <label>Condition<select name="condition"><option>NM</option><option>LP</option><option>MP</option><option>HP</option><option>DMG</option></select></label>
             <label>Language<input name="language" value="English" maxlength="30" required></label>
-            <label>Count<input name="quantity" type="number" min="0" max="999999" step="1" required></label>
+            <label>Count<input name="quantity" type="number" value="1" min="0" max="999999" step="1" required></label>
             <label>Unit cost, USD <small>(optional)</small><input name="costUsd" type="number" min="0" max="999999.99" step="0.01"></label>
           </div>
           <button class="primary" type="submit">Add to review</button>
@@ -75,7 +75,21 @@
       <div class="panel-head"><h2 id="saved-title">Saved private counts</h2></div>
       <p class="hint">Catalog estimates are in USD per card, not adjusted for condition. They are not listing prices or your unit cost.</p>
       <p id="katia-lookup-status" class="hint" role="status"></p>
-      <form id="katia-search" class="queue-tools"><input id="katia-query" type="search" maxlength="100" placeholder="Card, set, game, or location" aria-label="Search private counts"><button class="ghost tiny" type="submit">Search</button></form>
+      <form id="katia-search" class="katia-filters">
+        <div class="katia-filter-search">
+          <label>Search private counts<input id="katia-query" type="search" maxlength="100" placeholder="Card name, collector number, or keyword"></label>
+          <button class="ghost tiny" type="submit">Search</button>
+          <button id="katia-filter-clear" class="ghost tiny" type="button">Clear filters</button>
+        </div>
+        <div class="katia-filter-fields" role="group" aria-label="Filter private counts">
+          <label>Game<select id="katia-filter-game" disabled><option value="">All games</option></select></label>
+          <label>Location<select id="katia-filter-location" disabled><option value="">All locations</option></select></label>
+          <label>Set<select id="katia-filter-set" disabled><option value="">All sets</option></select></label>
+          <label>Finish<select id="katia-filter-finish" disabled><option value="">All finishes</option></select></label>
+          <label>Condition<select id="katia-filter-condition" disabled><option value="">All conditions</option></select></label>
+          <label>Language<select id="katia-filter-language" disabled><option value="">All languages</option></select></label>
+        </div>
+      </form>
       <p id="katia-list-error" class="error" role="alert"></p><p id="katia-saved-status" class="hint" role="status"></p>
       <div class="katia-gallery-layout" id="katia-gallery-layout" hidden>
         <div class="katia-gallery" id="katia-saved" role="group" aria-label="Private card gallery"></div>

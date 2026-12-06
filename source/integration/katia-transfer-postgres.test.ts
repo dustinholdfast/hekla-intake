@@ -93,7 +93,8 @@ test("Katia ↔ Hekla round trip isolates tenant, preserves printing and cost, a
     assert.ok(await transfers.change(a,"owner",third,"claim"));
     assert.equal((await count.list(a,"",0,true)).rows[0]?.quantity,0);
     assert.ok(await transfers.change(a,"owner",third,"complete","rec00000000000002"));
-    assert.equal((await count.list(a,"",0,true)).rows.length,0);
+    assert.equal((await count.list(a,"",0,true,{location:"QA Box"})).rows.length,0);
+    assert.deepEqual(await count.filterOptions(a,true),[]);
     assert.equal((await count.list(a,"",0)).rows[0]?.quantity,0);
     await count.save(b,"other",[{...row,quantity:0}]);
     assert.equal((await count.list(b,"",0,true)).rows[0]?.quantity,0);

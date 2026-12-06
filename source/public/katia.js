@@ -27,6 +27,10 @@ let removing = null;
 let transferring = null, transfersEnabled = false;
 const transferDialog = el("transfer-dialog");
 let draft = [], pending = false, offset = 0, search = "", generation = 0;
+const filterFields = ["game", "location", "set", "finish", "condition", "language"];
+const filterField = field => el("filter-" + field);
+let filterOptions = [];
+let filterOptionsDirty = true;
 const money = cents => cents == null ? "" : (cents / 100).toFixed(2);
 
 function show(view) {
@@ -289,23 +293,49 @@ async function change(work) {
   finally { busy(false); }
 }
 
-async function loadSaved(moveBackIfEmpty = false) {
+function renderFilterOptions() {
+  const game = filterField("game").value;
+  for (const field of filterFields) {
+    const select = filterField(field);
+    const previous = select.value;
+    const options = filterOptions.filter(option => option.field === field && (field !== "set" || !game || option.game === game));
+    const unique = new Map();
+    for (const option of options) if (!unique.has(option.value)) unique.set(option.value, option.label);
+    // Keep a selection even if its last saved count was just removed or transferred.
+    if (previous && !unique.has(previous)) unique.set(previous, select.selectedOptions[0].textContent);
+    select.replaceChildren(select.options[0], ...Array.from(unique, ([value, label]) => new Option(label, value)));
+    select.value = previous;
+    select.disabled = !unique.size;
+  }
+}
+
+async function loadSaved(moveBackIfEmpty = false, refreshOptions = true) {
   const version = ++generation;
+  if (refreshOptions) filterOptionsDirty = true;
   el("list-error").textContent = "";
   el("saved-status").textContent = "Loading private counts…";
   el("prev").disabled = true;
   el("next").disabled = true;
   try {
-    const data = await json("/api/katia/counts?" + new URLSearchParams({ q: search, offset }));
+    const params = new URLSearchParams({ q: search, offset });
+    for (const field of filterFields) if (filterField(field).value) params.set(field, filterField(field).value);
+    const filtered = Boolean(search || filterFields.some(field => params.has(field)));
+    if (filterOptionsDirty) params.set("options", "1");
+    const data = await json("/api/katia/counts?" + params);
     if (version !== generation) return;
+    if (Array.isArray(data.options)) {
+      filterOptions = data.options;
+      filterOptionsDirty = false;
+      renderFilterOptions();
+    }
     if (moveBackIfEmpty && !data.rows.length && offset > 0) {
       offset = Math.max(0, offset - 100);
-      return loadSaved(true);
+      return loadSaved(true, false);
     }
     renderGallery(data.rows);
     el("saved-status").textContent = data.rows.length
       ? `Showing counts ${offset + 1}–${offset + data.rows.length}.`
-      : search ? "No matching private counts." : "No private counts saved yet.";
+      : filtered ? "No counts match these filters." : "No private counts saved yet.";
     el("prev").disabled = offset === 0;
     el("next").disabled = !data.hasMore;
   } catch (error) {
@@ -324,7 +354,9 @@ manual.addEventListener("submit", event => {
     draft = result.rows;
     renderDraft();
     if (finishField.selectedOptions[0]?.hasAttribute("data-legacy")) clearLegacyFinish();
-    for (const key of ["number", "name", "quantity", "costUsd"]) manual.elements.namedItem(key).value = "";
+    for (const key of ["number", "name", "costUsd"]) manual.elements.namedItem(key).value = "";
+    const count = manual.elements.namedItem("quantity");
+    count.value = count.defaultValue;
     manual.elements.namedItem("number").focus();
   });
 });
@@ -437,17 +469,37 @@ el("save").addEventListener("click", () => change(async () => {
   draft = [];
   renderDraft();
   el("status").textContent = `Saved privately: ${result.accepted} reviewed, ${result.changed} changed. No listings updated.`;
-  search = ""; offset = 0; el("query").value = "";
-  await loadSaved();
+  await loadSaved(true);
   if (Array.isArray(result.keys) && result.keys.length) {
     await enrichCounts(result.keys);
     await loadSaved();
   }
 }));
 el("clear").addEventListener("click", () => { if (!pending) { draft = []; renderDraft(); el("error").textContent = ""; } });
-el("search").addEventListener("submit", event => { event.preventDefault(); search = el("query").value.trim(); offset = 0; loadSaved(); });
-el("prev").addEventListener("click", () => { offset = Math.max(0, offset - 100); loadSaved(); });
-el("next").addEventListener("click", () => { offset += 100; loadSaved(); });
+function applyFilters() {
+  search = el("query").value.trim();
+  offset = 0;
+  loadSaved(false, false);
+}
+el("search").addEventListener("submit", event => { event.preventDefault(); applyFilters(); });
+for (const field of filterFields) filterField(field).addEventListener("change", () => {
+  if (field === "game") {
+    const game = filterField("game").value;
+    const set = filterField("set");
+    if (game && set.value && !filterOptions.some(option =>
+      option.field === "set" && option.game === game && option.value === set.value)) set.value = "";
+    renderFilterOptions();
+  }
+  applyFilters();
+});
+el("filter-clear").addEventListener("click", () => {
+  el("query").value = "";
+  for (const field of filterFields) filterField(field).value = "";
+  renderFilterOptions();
+  applyFilters();
+});
+el("prev").addEventListener("click", () => { offset = Math.max(0, offset - 100); loadSaved(false, false); });
+el("next").addEventListener("click", () => { offset += 100; loadSaved(false, false); });
 el("logout").addEventListener("click", signOut);
 el("login-logout").addEventListener("click", signOut);
 el("template").addEventListener("click", () => {
