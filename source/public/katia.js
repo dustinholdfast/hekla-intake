@@ -2,6 +2,26 @@
 
 const el = id => document.getElementById("katia-" + id);
 const manual = el("manual");
+const finishField = manual.elements.namedItem("finish");
+const gameField = manual.elements.namedItem("game");
+const clearLegacyFinish = () => finishField.querySelector("option[data-legacy]")?.remove();
+function loadSavedFinish(value) {
+  clearLegacyFinish();
+  const sameFinish = Array.from(finishField.options).find(option => option.value.toLowerCase() === value.toLowerCase());
+  if (sameFinish) {
+    finishField.value = sameFinish.value;
+    return;
+  }
+  // Show an old finish on recount without offering it for new counts or changing the saved key.
+  const legacy = new Option(value + " (saved)", value, false, true);
+  legacy.hidden = true;
+  legacy.disabled = true;
+  legacy.dataset.legacy = "";
+  finishField.append(legacy);
+  finishField.value = value;
+}
+finishField.addEventListener("change", clearLegacyFinish);
+gameField.addEventListener("change", clearLegacyFinish);
 const removeDialog = el("remove-dialog");
 let removing = null;
 let transferring = null, transfersEnabled = false;
@@ -48,7 +68,8 @@ function savedActions(row) {
   const group = node("div", "katia-row-actions");
   group.append(action("Recount", () => {
     if (pending) return;
-    for (const key of ["location", "game", "set", "number", "name", "finish", "condition", "language", "quantity"]) {
+    loadSavedFinish(row.finish);
+    for (const key of ["location", "game", "set", "number", "name", "condition", "language", "quantity"]) {
       manual.elements.namedItem(key).value = row[key];
     }
     manual.elements.namedItem("costUsd").value = money(row.costCents);
@@ -297,11 +318,12 @@ async function loadSaved(moveBackIfEmpty = false) {
 
 manual.addEventListener("submit", event => {
   event.preventDefault();
-  const row = Object.fromEntries(new FormData(manual));
+  const row = { ...Object.fromEntries(new FormData(manual)), finish: finishField.value };
   change(async () => {
     const result = await json("/api/katia/preview", "POST", { rows: [...draft, row] });
     draft = result.rows;
     renderDraft();
+    if (finishField.selectedOptions[0]?.hasAttribute("data-legacy")) clearLegacyFinish();
     for (const key of ["number", "name", "quantity", "costUsd"]) manual.elements.namedItem(key).value = "";
     manual.elements.namedItem("number").focus();
   });
