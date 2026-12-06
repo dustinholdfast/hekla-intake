@@ -77,10 +77,10 @@
       <p id="katia-lookup-status" class="hint" role="status"></p>
       <form id="katia-search" class="queue-tools"><input id="katia-query" type="search" maxlength="100" placeholder="Card, set, game, or location" aria-label="Search private counts"><button class="ghost tiny" type="submit">Search</button></form>
       <p id="katia-list-error" class="error" role="alert"></p><p id="katia-saved-status" class="hint" role="status"></p>
-      <div class="table-wrap"><table class="admin-table">
-        <thead><tr><th>Card / printing</th><th>Location</th><th>Finish / condition / language</th><th>Count</th><th>Unit cost</th><th>Est. value / card</th><th>Action</th></tr></thead>
-        <tbody id="katia-saved"></tbody>
-      </table></div>
+      <div class="katia-gallery-layout" id="katia-gallery-layout" hidden>
+        <div class="katia-gallery" id="katia-saved" role="group" aria-label="Private card gallery"></div>
+        <aside class="katia-inspector" id="katia-inspector" tabindex="-1" aria-label="Card preview and details"></aside>
+      </div>
       <div class="actions"><button id="katia-prev" class="ghost tiny" type="button" disabled>Previous</button><button id="katia-next" class="ghost tiny" type="button" disabled>Next</button></div>
     </section>
     <section id="katia-transfer-panel" class="panel katia-panel" hidden aria-labelledby="katia-transfer-title">

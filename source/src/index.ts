@@ -88,7 +88,7 @@ import { assetVersion, versionedUrl } from "./assets.ts";
 import { pageAssetRequest } from "./pages.ts";
 import { katiaCsv, KatiaInputError, katiaRows } from "./katia.ts";
 import { isMissingKatia, katiaStore } from "./katiadb.ts";
-import { KATIA_DETAIL_LIMIT, lookupKatiaDetails, type KatiaDetails } from "./katia-catalog.ts";
+import { KATIA_DETAIL_LIMIT, lookupKatiaArtwork, lookupKatiaDetails, type KatiaDetails } from "./katia-catalog.ts";
 import { db, listTenantPlans, listTenants, recordAudit, setCompPlan, tenantById, tenantEnv, tenantForOrg, type AuditAction, type Tenant } from "./tenants.ts";
 
 import { registerHeklaInbox, registerKatiaTransfers } from "./transfer-routes.ts";
@@ -1013,6 +1013,15 @@ app.post("/api/katia/details", async (c) => {
   }
   const store = katiaStore((query, args) => db(c.env).query(query, args));
   const inputs = await store.catalogInputs(c.var.tenant.id, keys);
+  if (body.value.gallery === true) {
+    const artwork = (await Promise.all(inputs.map(async ({ key, game, set, number, finish, language }) => {
+      if (typeof key !== "string" || typeof game !== "string" || typeof set !== "string" || typeof number !== "string"
+        || typeof finish !== "string" || typeof language !== "string") return null;
+      return { key, art: await lookupKatiaArtwork({ game, set, number, finish, language }).catch(() => null) };
+    }))).filter(entry => entry !== null);
+    // Browsing reads the inventory; only the explicit detail lookup below persists anything.
+    return c.json({ artwork });
+  }
   const matches = (await Promise.all(inputs.map(async ({ key, game, set, number, finish, language }) => {
     if (typeof key !== "string" || typeof game !== "string" || typeof set !== "string" || typeof number !== "string"
       || typeof finish !== "string" || typeof language !== "string") return null;

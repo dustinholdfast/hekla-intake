@@ -28,80 +28,228 @@ function action(label, fn) {
   return button;
 }
 
-function renderRows(target, rows, isDraft) {
-  el(target).replaceChildren(...rows.map((row, i) => {
+function renderDraftRows() {
+  el("draft").replaceChildren(...draft.map((row, index) => {
     const tr = document.createElement("tr");
-    const cost = isDraft ? row.costUsd : money(row.costCents);
-    const details = isDraft ? null : row.details;
-    const displayName = row.name || details?.name;
-    for (const [i, value] of [
-      [displayName, row.game, row.set, "#" + row.number].filter(Boolean).join(" · "),
-      row.location, [row.finish, row.condition, row.language].join(" · "), row.quantity, cost === "" ? "—" : "$" + cost,
-      ...(!isDraft ? [details?.quote ? "$" + money(details.quote.cents) : "—"] : []),
-    ].entries()) {
-      const td = document.createElement("td");
-      td.textContent = value;
-      if (i === 0 && details) {
-        const meta = document.createElement("small");
-        meta.className = "katia-catalog-meta";
-        meta.textContent = [row.name && row.name !== details.name ? "Catalog: " + details.name : "", details.setName, details.rarity, details.cardType, details.source].filter(Boolean).join(" · ");
-        td.append(meta);
-      }
-      if (i === 5 && details?.quote) {
-        const source = document.createElement("small");
-        source.className = "katia-catalog-meta";
-        source.textContent = [details.quote.source, details.quote.checkedAt.slice(0, 10)].join(" · ");
-        td.append(source);
-      }
-      tr.append(td);
-    }
-    const actions = document.createElement("td");
-    const button = action(isDraft ? "Remove" : "Recount", () => {
-      if (pending) return;
-      if (isDraft) { draft.splice(i, 1); renderDraft(); return; }
-      for (const key of ["location", "game", "set", "number", "name", "finish", "condition", "language", "quantity"]) {
-        manual.elements.namedItem(key).value = row[key];
-      }
-      manual.elements.namedItem("costUsd").value = cost;
-      manual.elements.namedItem("quantity").focus();
-    });
-    const group = document.createElement("div");
-    group.className = "katia-row-actions";
-    group.append(button);
-    if (!isDraft && row.key) group.append(action("Look up details", () => change(async () => {
-      await enrichCounts([row.key]);
-      await loadSaved();
-    })));
-    if (!isDraft && row.key && row.revision) {
-      group.append(action("Remove", () => {
-        if (pending || removeDialog.open) return;
-        removing = row;
-        removeDialog.returnValue = "cancel";
-        el("remove-summary").textContent = `${row.name ? row.name + " · " : ""}${row.game} · ${row.set} #${row.number} · ${row.finish} · ${row.condition} · ${row.language} · ${row.location} (${row.quantity})`;
-        removeDialog.showModal();
-      }));
-    }
-    if (!isDraft && transfersEnabled && row.quantity > 0 && row.key && row.revision) {
-      group.append(action("Send to Hekla", () => {
-        if (pending || transferDialog.open) return;
-        transferring = row;
-        transferDialog.returnValue = "cancel";
-        el("transfer-card").textContent = [displayName, row.game, row.set + " #" + row.number, row.finish, row.condition, row.language, row.location].filter(Boolean).join(" · ");
-        el("transfer-qty").max = Math.min(250, row.quantity);
-        el("transfer-qty").value = 1;
-        transferDialog.showModal();
-        el("transfer-qty").focus();
-      }));
-    }
-    actions.append(group); tr.append(actions);
+    for (const value of [
+      [row.name, row.game, row.set, "#" + row.number].filter(Boolean).join(" · "),
+      row.location, [row.finish, row.condition, row.language].join(" · "), row.quantity, row.costUsd === "" ? "—" : "$" + row.costUsd,
+    ]) tr.append(node("td", "", value));
+    const actions = node("td");
+    actions.append(action("Remove", () => {
+      if (!pending) { draft.splice(index, 1); renderDraft(); }
+    }));
+    tr.append(actions);
     return tr;
   }));
+}
+
+function savedActions(row) {
+  const group = node("div", "katia-row-actions");
+  group.append(action("Recount", () => {
+    if (pending) return;
+    for (const key of ["location", "game", "set", "number", "name", "finish", "condition", "language", "quantity"]) {
+      manual.elements.namedItem(key).value = row[key];
+    }
+    manual.elements.namedItem("costUsd").value = money(row.costCents);
+    manual.elements.namedItem("quantity").focus();
+  }));
+  if (row.key) group.append(action("Look up details", () => change(async () => {
+    await enrichCounts([row.key]);
+    await loadSaved();
+  })));
+  if (row.key && row.revision) group.append(action("Remove", () => {
+    if (pending || removeDialog.open) return;
+    removing = row;
+    removeDialog.returnValue = "cancel";
+    el("remove-summary").textContent = [cardName(row), row.game, row.set + " #" + row.number, row.finish, row.condition, row.language, row.location, row.quantity + " copies"].join(" · ");
+    removeDialog.showModal();
+  }));
+  if (transfersEnabled && row.quantity > 0 && row.key && row.revision) {
+    group.append(action("Send to Hekla", () => {
+      if (pending || transferDialog.open) return;
+      transferring = row;
+      transferDialog.returnValue = "cancel";
+      el("transfer-card").textContent = [cardName(row), row.game, row.set + " #" + row.number, row.finish, row.condition, row.language, row.location].join(" · ");
+      el("transfer-qty").max = Math.min(250, row.quantity);
+      el("transfer-qty").value = 1;
+      transferDialog.showModal();
+      el("transfer-qty").focus();
+    }));
+  }
+  return group;
+}
+
+function node(tag, className, value) {
+  const item = document.createElement(tag);
+  if (className) item.className = className;
+  if (value !== undefined) item.textContent = value;
+  return item;
+}
+
+const artwork = new Map(), artworkQueue = new Map();
+const tiles = new Map();
+let activeRow = null, imageObserver = null, fetchingArt = false, artTimer = null, detailMedia = null, detailTitle = null, detailCredit = null;
+const narrowGallery = () => matchMedia("(max-width: 740px)").matches;
+const cardName = row => row.name || row.details?.name || artwork.get(row.key)?.art?.name || row.set + " #" + row.number;
+
+function showArt(frame, url, label, large = false) {
+  if (url && frame.firstElementChild?.getAttribute("src") === url) return;
+  const placeholder = node("span", "katia-art-placeholder", label);
+  if (!url) { frame.replaceChildren(placeholder); return; }
+  const img = node("img");
+  img.alt = large ? label : "";
+  img.decoding = "async";
+  img.referrerPolicy = "no-referrer";
+  img.loading = large ? "eager" : "lazy";
+  img.addEventListener("error", () => {
+    if (img.parentElement === frame) frame.replaceChildren(node("span", "katia-art-placeholder", "Image unavailable"));
+  }, { once: true });
+  img.src = url;
+  frame.replaceChildren(img);
+}
+
+function paintTile(row) {
+  const tile = tiles.get(row.key);
+  if (!tile) return;
+  const label = cardName(row);
+  tile.name.textContent = label;
+  showArt(tile.media, artwork.get(row.key)?.art?.thumb, row.set + " #" + row.number);
+}
+
+function paintPreview() {
+  if (!activeRow || !detailMedia) return;
+  const state = artwork.get(activeRow.key), art = state?.art;
+  const name = cardName(activeRow);
+  detailTitle.textContent = name;
+  showArt(detailMedia, art?.full, art ? name : state ? "No catalog image available" : "Looking up card image…", true);
+  detailCredit.textContent = art ? "Catalog image · " + art.source : "";
+}
+
+function rememberArt(key, art, seconds) {
+  if (artwork.size >= 500 && !artwork.has(key)) artwork.delete(artwork.keys().next().value);
+  artwork.set(key, { art, until: Date.now() + seconds * 1000 });
+}
+
+async function drainArtwork() {
+  artTimer = null;
+  if (fetchingArt || !artworkQueue.size) return;
+  fetchingArt = true;
+  const keys = [...artworkQueue.keys()].slice(0, 4);
+  try {
+    const data = await json("/api/katia/details", "POST", { keys, gallery: true });
+    const found = new Map((data.artwork || []).map(item => [item.key, item.art]));
+    for (const key of keys) rememberArt(key, found.get(key) || null, found.get(key) ? 3600 : 180);
+  } catch {
+    for (const key of keys) rememberArt(key, null, 45);
+  } finally {
+    for (const key of keys) {
+      const row = tiles.get(key)?.row;
+      if (row) paintTile(row);
+      if (activeRow?.key === key) paintPreview();
+    }
+    for (const key of keys) artworkQueue.delete(key);
+    fetchingArt = false;
+    if (artworkQueue.size) artTimer = setTimeout(drainArtwork, 130);
+  }
+}
+
+function requestArtwork(row, priority = false) {
+  if (!row?.key) return;
+  if (artwork.get(row.key)?.until > Date.now()) return;
+  if (priority) {
+    const queued = [...artworkQueue.keys()].filter(key => key !== row.key);
+    artworkQueue.clear();
+    artworkQueue.set(row.key, true);
+    for (const key of queued) artworkQueue.set(key, true);
+  } else artworkQueue.set(row.key, true);
+  if (!fetchingArt && artTimer == null) artTimer = setTimeout(drainArtwork, 40);
+}
+
+function selectCard(row) {
+  if (activeRow === row) return;
+  const previous = tiles.get(activeRow?.key);
+  if (previous) previous.button.setAttribute("aria-pressed", "false");
+  activeRow = row;
+  const current = tiles.get(row.key);
+  if (current) current.button.setAttribute("aria-pressed", "true");
+  const inspector = el("inspector");
+  detailTitle = node("h3", "katia-inspector-title", cardName(row));
+  detailMedia = node("div", "katia-large-art");
+  detailCredit = node("p", "katia-art-credit");
+  const details = node("dl", "katia-card-facts");
+  for (const [label, value] of [
+    ["Game", row.game], ["Set / number", [row.details?.setName || row.set, "#" + row.number].join(" · ")],
+    ["Finish", row.finish], ["Condition", row.condition], ["Language", row.language],
+    ["Rarity", row.details?.rarity], ["Card type", row.details?.cardType],
+    ["Storage location", row.location], ["Private count", row.quantity],
+    ["Unit cost", row.costCents == null ? "Not recorded" : "$" + money(row.costCents)],
+    ["Est. value / card", row.details?.quote ? "$" + money(row.details.quote.cents) : "No estimate"],
+  ]) {
+    if (value == null || value === "") continue;
+    details.append(node("dt", "", label), node("dd", "", value));
+  }
+  const quote = row.details?.quote;
+  const quoteSource = node("p", "katia-art-credit", quote ? [quote.source, quote.checkedAt?.slice(0, 10)].filter(Boolean).join(" · ") : "");
+  const back = action("Back to cards", () => tiles.get(row.key)?.button.focus());
+  back.classList.add("katia-gallery-back");
+  inspector.replaceChildren(node("p", "katia-inspector-kicker", "Card details"), detailTitle, detailMedia, detailCredit, details, quoteSource, savedActions(row), back);
+  paintPreview();
+  requestArtwork(row, true);
+}
+
+function renderGallery(rows) {
+  const previous = activeRow?.key;
+  const focused = document.activeElement;
+  const focusKey = [...tiles].find(([, tile]) => focused === tile.button)?.[0];
+  imageObserver?.disconnect();
+  artworkQueue.clear();
+  activeRow = null;
+  tiles.clear();
+  const wrap = el("gallery-layout");
+  const grid = el("saved");
+  el("inspector").replaceChildren();
+  grid.replaceChildren();
+  wrap.hidden = !rows.length;
+  if (!rows.length) return;
+  if ("IntersectionObserver" in window) imageObserver = new IntersectionObserver(entries => {
+    for (const entry of entries) {
+      if (!entry.isIntersecting) continue;
+      const tile = tiles.get(entry.target.dataset.key);
+      if (!tile || tile.button !== entry.target) continue;
+      requestArtwork(tile.row);
+      imageObserver.unobserve(entry.target);
+    }
+  }, { rootMargin: "180px" });
+  for (const row of rows) {
+    const button = node("button", "katia-card-tile");
+    button.type = "button";
+    button.dataset.key = row.key;
+    button.setAttribute("aria-pressed", "false");
+    button.setAttribute("aria-controls", "katia-inspector");
+    const media = node("span", "katia-tile-art");
+    const name = node("span", "katia-tile-name");
+    const meta = node("span", "katia-tile-meta", [row.set + " #" + row.number, row.finish].filter(Boolean).join(" · "));
+    const location = node("span", "katia-tile-meta", [row.condition, row.location].filter(Boolean).join(" · "));
+    const qty = node("span", "katia-tile-qty", row.quantity + "×");
+    qty.setAttribute("aria-label", row.quantity + " copies");
+    button.append(media, name, meta, location, qty);
+    button.addEventListener("pointerenter", event => { if (event.pointerType === "mouse" && !narrowGallery() && !(document.activeElement !== el("inspector") && el("inspector").contains(document.activeElement))) selectCard(row); });
+    button.addEventListener("focus", () => selectCard(row));
+    button.addEventListener("click", () => { selectCard(row); el("inspector").focus({ preventScroll: !narrowGallery() }); });
+    tiles.set(row.key, { row, button, media, name });
+    grid.append(button);
+    paintTile(row);
+    if (imageObserver) imageObserver.observe(button); else requestArtwork(row);
+  }
+  selectCard(tiles.get(previous)?.row || rows[0]);
+  if (focusKey) tiles.get(focusKey)?.button.focus({ preventScroll: true });
 }
 
 function renderDraft() {
   el("preview").hidden = !draft.length;
   el("batch-total").textContent = `${draft.length} rows · ${draft.reduce((n, r) => n + r.quantity, 0)} cards`;
-  renderRows("draft", draft, true);
+  renderDraftRows();
 }
 
 function busy(value) {
@@ -133,16 +281,16 @@ async function loadSaved(moveBackIfEmpty = false) {
       offset = Math.max(0, offset - 100);
       return loadSaved(true);
     }
-    renderRows("saved", data.rows, false);
+    renderGallery(data.rows);
     el("saved-status").textContent = data.rows.length
-      ? `Showing rows ${offset + 1}–${offset + data.rows.length}.`
+      ? `Showing counts ${offset + 1}–${offset + data.rows.length}.`
       : search ? "No matching private counts." : "No private counts saved yet.";
     el("prev").disabled = offset === 0;
     el("next").disabled = !data.hasMore;
   } catch (error) {
     if (version !== generation) return;
     el("saved-status").textContent = "";
-    renderRows("saved", [], false);
+    renderGallery([]);
     el("list-error").textContent = error.message || "Could not load private counts.";
   }
 }

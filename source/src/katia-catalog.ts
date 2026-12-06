@@ -1,4 +1,4 @@
-import { RESOLVERS, collectorCore, riftboundNumberKey, type CardPreview, type PreviewQuery } from "./preview.ts";
+import { PREVIEW_IMAGE_HOSTS, RESOLVERS, collectorCore, riftboundNumberKey, type CardPreview, type PreviewQuery } from "./preview.ts";
 import { GAMES, type Game } from "./sets.ts";
 
 export const KATIA_DETAIL_LIMIT = 4;
@@ -145,4 +145,60 @@ export async function lookupKatiaDetails(
     return details;
   };
   return deps ? run() : cached(JSON.stringify(Object.values(printing).map(lower)), run, 60 * 60_000);
+}
+
+/** Public catalog art only. Never pass count keys, names, location or valuation to a provider. */
+function artUrl(value: unknown): string | undefined {
+  if (typeof value !== "string" || value.length > 1500) return;
+  try {
+    const url = new URL(value);
+    if (!url.username && !url.password && (PREVIEW_IMAGE_HOSTS as readonly string[]).includes(url.origin)) return url.href;
+  } catch {}
+}
+
+const nextArtRequest = new Map<Game, number>();
+async function spaceArtworkCalls(game: Game) {
+  const now = Date.now(), start = Math.max(nextArtRequest.get(game) ?? now, now);
+  nextArtRequest.set(game, start + 130);
+  if (start > now) await new Promise(resolve => setTimeout(resolve, start - now));
+}
+
+export async function lookupKatiaArtwork(
+  printing: Printing, deps?: { resolve?: (q: PreviewQuery) => Promise<CardPreview>; json?: Json },
+): Promise<{ thumb: string; full: string; name: string; source: string } | null> {
+  const game = GAMES.find(g => g === printing.game);
+  if (!game || !["english", "en"].includes(lower(printing.language))
+    || !/^[a-z0-9][a-z0-9._-]{0,49}$/i.test(printing.set)
+    || !/^[a-z0-9][a-z0-9*._/-]{0,39}$/i.test(printing.number)) return null;
+  const run = async () => {
+    const result = (thumbRaw: unknown, fullRaw: unknown, name: unknown, source: string) => {
+      const thumb = artUrl(thumbRaw) ?? artUrl(fullRaw), full = artUrl(fullRaw) ?? thumb;
+      return thumb && full ? { thumb, full, name: clean(name), source } : null;
+    };
+    if (game === "Riftbound") {
+      const json = deps?.json ?? fetchJson;
+      const docs = await json("https://api.rifthunt.com/bulk/cards");
+      const rows: Raw[] = Array.isArray(docs?.cards) ? docs.cards : [];
+      const candidates = rows.filter(c => exact(game, printing, c));
+      if (candidates.length !== 1) return null;
+      const id = candidates[0]!.printing_id;
+      if (typeof id !== "string" || !/^[a-f0-9-]{36}$/i.test(id)) return null;
+      if (!deps) await spaceArtworkCalls(game);
+      const card = await json("https://api.rifthunt.com/cards/" + id);
+      if (card?.printing_id !== id || lower(card.lang) !== "en") return null;
+      return result(card.images?.small, card.images?.large ?? card.images?.normal, card.name, "RiftHunt");
+    }
+    if (!deps) { if (game === "Magic: The Gathering") await spaceScryfallRequests(); else await spaceArtworkCalls(game); }
+    const preview = await (deps?.resolve ?? RESOLVERS[game])({ game, set: printing.set, number: printing.number, name: "" });
+    const card = preview.raw;
+    if (!preview.found || !card || !exact(game, printing, card)) return null;
+    if ((game === "Magic: The Gathering" || game === "Lorcana") && lower(card.lang) !== "en") return null;
+    if (game === "Yu-Gi-Oh!" && card.card_images?.length !== 1) return null;
+    const thumb = game === "Pokémon" ? card.images?.small
+      : game === "Magic: The Gathering" ? (card.image_uris ?? card.card_faces?.[0]?.image_uris)?.small
+      : game === "Lorcana" ? card.image_uris?.digital?.small
+      : card.card_images?.[0]?.image_url_small;
+    return result(thumb, preview.image, preview.name, clean(preview.source));
+  };
+  return deps ? run() : cached("art:" + JSON.stringify(Object.values(printing).map(lower)), run, 60 * 60_000);
 }
