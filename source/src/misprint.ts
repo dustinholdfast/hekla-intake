@@ -4,13 +4,15 @@ import { isRecordId, type SaleLine } from "./sales.ts";
 import type { ExportQueueCard } from "./airtable.ts";
 import { listableQty } from "./listable.ts";
 
-// PROVISIONAL — verify against the live seller API
+// PROVISIONAL — verify against the live seller API. Discovered 2026-12-25: api.misprint.com does not
+// resolve; the seller API the dashboard itself calls lives under https://www.misprint.com/api/seller/*
+// (/api-keys and /validate-ask confirmed by probing). Header names and the listings paths are still guesses.
 export const MISPRINT_API = {
-  baseUrl: "https://api.misprint.com/v1",
+  baseUrl: "https://www.misprint.com/api",
   authHeaders: (key: string, sellerId: string) => ({ "X-API-Key": key, "X-Seller-ID": sellerId }),
-  account: "/seller",
-  inventory: "/listings",
-  create: "/listings",
+  account: "/seller/api-keys",
+  inventory: "/seller/listings",
+  create: "/seller/listings",
   signatureHeader: "X-Misprint-Signature",
   verifySignature: verifyCardTraderSignature, // base64 HMAC-SHA256 of the raw body
 };
