@@ -7,10 +7,11 @@ import { db } from "./tenants.ts";
 /**
  * cardtrader: the seller's API token. cardtrader_webhook: CardTrader's per-app shared_secret, used to check the
  * Signature header on webhooks. starfoil: the secret starfoil-lgs signs sale events with. resend: an API key for
- * alert and daily emails (to/from addresses live in the non-secret settings column).
+ * alert and daily emails (to/from addresses live in the non-secret settings column). misprint: the seller's Misprint
+ * API key (the Seller ID is the account id). misprint_webhook: the secret Misprint signs deliveries with (migration 0014).
  */
-export type Provider = "cardtrader" | "cardtrader_webhook" | "starfoil" | "resend";
-export const PROVIDERS: readonly Provider[] = ["cardtrader", "cardtrader_webhook", "starfoil", "resend"];
+export type Provider = "cardtrader" | "cardtrader_webhook" | "starfoil" | "resend" | "misprint" | "misprint_webhook";
+export const PROVIDERS: readonly Provider[] = ["cardtrader", "cardtrader_webhook", "starfoil", "resend", "misprint", "misprint_webhook"];
 export type Sealed = { ciphertext: string; iv: string };
 export type ConnectionStatus = { connected: false } | { connected: true; accountLabel: string; accountId: string | null; connectedBy: string; connectedAt: string };
 
@@ -120,4 +121,12 @@ export async function connectionSecret(env: Env, tenantId: string, provider: Pro
   const rows = await db(env).query("select secret_ciphertext, secret_iv from tenant_connections where tenant_id = $1 and provider = $2", [tenantId, provider]);
   const row = rows[0];
   return row ? openSecret(env, tenantId, provider, { ciphertext: String(row.secret_ciphertext), iv: String(row.secret_iv) }) : null;
+}
+
+/** Read both parts from one row, even if an admin reconnects during export. */
+export async function misprintSeller(env: Env, tenantId: string) {
+  const [row] = await db(env).query("select account_id, secret_ciphertext, secret_iv from tenant_connections where tenant_id = $1 and provider = 'misprint'", [tenantId]);
+  if (!row?.account_id) throw new ConnectionError("Connect Misprint in Settings first.", 409);
+  const key = await openSecret(env, tenantId, "misprint", { ciphertext: String(row.secret_ciphertext), iv: String(row.secret_iv) });
+  return { key, sellerId: String(row.account_id) };
 }

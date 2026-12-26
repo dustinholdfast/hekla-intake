@@ -6,6 +6,7 @@ interface __BaseEnv_Env {
 	CLERK_PUBLISHABLE_KEY: "pk_test_Y3V0ZS1nYXItNzgwMi5jbGVyay5hY2NvdW50cy5kZXYk";
 	PLATFORM_ADMIN_USER_IDS: "user_3KYHxnl1WPPJkOIR8PQhr8gzOxD";
 	CT_SALES_MODE: "log";
+	MP_SALES_MODE: "log";
 	CT_DECREMENT_FROM: "";
 	RECONCILE_MODE: "off";
 	TCGPLAYER_DAILY_EMAIL: "off";
@@ -21,7 +22,7 @@ type StringifyValues<EnvType extends Record<string, unknown>> = {
 	[Binding in keyof EnvType]: EnvType[Binding] extends string ? EnvType[Binding] : string;
 };
 declare namespace NodeJS {
-	interface ProcessEnv extends StringifyValues<Pick<Cloudflare.Env, "CLERK_PUBLISHABLE_KEY" | "PLATFORM_ADMIN_USER_IDS" | "CT_SALES_MODE" | "CT_DECREMENT_FROM" | "RECONCILE_MODE" | "TCGPLAYER_DAILY_EMAIL">> {}
+	interface ProcessEnv extends StringifyValues<Pick<Cloudflare.Env, "CLERK_PUBLISHABLE_KEY" | "PLATFORM_ADMIN_USER_IDS" | "CT_SALES_MODE" | "MP_SALES_MODE" | "CT_DECREMENT_FROM" | "RECONCILE_MODE" | "TCGPLAYER_DAILY_EMAIL">> {}
 }
 
 // Begin runtime types

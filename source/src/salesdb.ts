@@ -14,14 +14,14 @@ function pendingRow(r: Row): PendingDecrement {
     externalOrderId: String(r.external_order_id), orderCode: (r.order_code as string) ?? null, cardName: (r.card_name as string) ?? null,
     qtyBefore: num(r.qty_before), qtyTarget: num(r.qty_target), started: r.decrement_started_at != null };
 }
-export function neonSaleStore(env: Env): SaleStore {
-  return saleStoreWithQuery((query, params) => db(env).query(query, params));
+export function neonSaleStore(env: Env, platforms?: Platform[]): SaleStore {
+  return saleStoreWithQuery((query, params) => db(env).query(query, params), platforms);
 }
 /** Query injection allows the production SQL transitions to be checked against an isolated Postgres engine. */
-export function saleStoreWithQuery(query: SaleQuery): SaleStore {
+export function saleStoreWithQuery(query: SaleQuery, platforms?: Platform[]): SaleStore {
   const sql = { query };
   return {
-    async insertLines(tenantId, lines) {
+    async insertLines(tenantId, lines, deliveryKey) {
       if (lines.length === 0) return 0;
       const rows = lines.map((l) => ({
         tenant_id: tenantId, platform: l.platform, external_order_id: l.externalOrderId, order_code: l.orderCode, line_key: l.lineKey,
@@ -29,17 +29,20 @@ export function saleStoreWithQuery(query: SaleQuery): SaleStore {
         fee_cents: l.feeCents, net_cents: l.netCents, sold_at: l.soldAt, order_state: l.orderState, decrement_owner: l.decrementOwner, raw: l.raw ?? {},
       }));
       const inserted = await sql.query(
-        `insert into sales (tenant_id, platform, external_order_id, order_code, line_key, record_id, game, card_name, qty, currency,
+        // Claim the delivery in the same statement so failed inserts remain retryable.
+        `${deliveryKey ? "with delivery as (insert into sync_state (tenant_id, key, value) values ($2, $3, '{}'::jsonb) on conflict do nothing returning key)" : ""}
+         insert into sales (tenant_id, platform, external_order_id, order_code, line_key, record_id, game, card_name, qty, currency,
                             gross_cents, fee_cents, net_cents, sold_at, order_state, decrement_owner, raw)
          select tenant_id, platform, external_order_id, order_code, line_key, record_id, game, card_name, qty, currency,
                 gross_cents, fee_cents, net_cents, sold_at, order_state, decrement_owner, raw
          from jsonb_to_recordset($1::jsonb) as x(tenant_id uuid, platform text, external_order_id text, order_code text, line_key text,
               record_id text, game text, card_name text, qty integer, currency text, gross_cents integer, fee_cents integer,
               net_cents integer, sold_at timestamptz, order_state text, decrement_owner text, raw jsonb)
+         ${deliveryKey ? "where exists (select 1 from delivery)" : ""}
          on conflict (tenant_id, platform, external_order_id, line_key) do update set order_state = excluded.order_state
            where sales.order_state is distinct from excluded.order_state
          returning (xmax = 0) as inserted`,
-        [JSON.stringify(rows)],
+        deliveryKey ? [JSON.stringify(rows), tenantId, deliveryKey] : [JSON.stringify(rows)],
       );
       return inserted.filter((r) => r.inserted === true).length;
     },
@@ -60,8 +63,9 @@ export function saleStoreWithQuery(query: SaleQuery): SaleStore {
          from sales
          where tenant_id = $1 and decrement_owner = 'hekla' and decremented_at is null and cancelled_at is null
            and needs_review is null and record_id is not null
+         ${platforms ? "and platform = any($3::text[])" : ""}
          order by sold_at, id limit $2`,
-        [tenantId, limit],
+        platforms ? [tenantId, limit, platforms] : [tenantId, limit],
       );
       return rows.map(pendingRow);
     },

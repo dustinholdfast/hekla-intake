@@ -13,8 +13,9 @@
 import { CARDTRADER_GAMES } from "./cardtrader.ts";
 import type { Game } from "./sets.ts";
 
-export type Platform = "cardtrader" | "starfoil" | "allocation";
-export const PLATFORMS: readonly Platform[] = ["cardtrader", "starfoil", "allocation"];
+export type Platform = "cardtrader" | "starfoil" | "allocation" | "misprint";
+export const PLATFORMS: readonly Platform[] = ["cardtrader", "starfoil", "allocation", "misprint"];
+export const PLATFORM_LABEL: Record<Platform, string> = { cardtrader: "CardTrader", starfoil: "starfoil.store", allocation: "Deck sale", misprint: "Misprint" };
 export type DecrementOwner = "starfoil" | "hekla" | "none";
 
 export type SaleLine = {
@@ -217,7 +218,7 @@ export type DecrementScope = { tenantId: string; recordId: string; holder: strin
 
 export interface SaleStore {
   /** Inserts new lines and ignores ones already logged. Returns how many were new. */
-  insertLines(tenantId: string, lines: SaleLine[]): Promise<number>;
+  insertLines(tenantId: string, lines: SaleLine[], deliveryKey?: string): Promise<number>;
   /** Marks an order's lines cancelled. Returns Hekla updates already started or finished, for review. */
   markCancelled(tenantId: string, platform: Platform, externalOrderId: string, at: string, state: string): Promise<{ id: number; recordId: string | null; qty: number; cardName: string | null }[]>;
   pendingDecrements(tenantId: string, limit: number): Promise<PendingDecrement[]>;
@@ -326,7 +327,7 @@ export async function applyPendingDecrements(store: SaleStore, stock: StockRecor
 }
 
 function alertFor(row: PendingDecrement, what: string, key: string, oversold = false): Alert {
-  const where = row.platform === "cardtrader" ? "CardTrader" : row.platform === "allocation" ? "Deck sale" : "starfoil.store";
+  const where = PLATFORM_LABEL[row.platform];
   return {
     key,
     subject: `${oversold ? "OVERSOLD: " : "Check: "}${row.cardName ?? row.recordId} · ${where} order ${row.orderCode ?? row.externalOrderId}`,
