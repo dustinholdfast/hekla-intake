@@ -6,6 +6,8 @@ import {
   type LiabilitySummary, type MovementDraft, type Thresholds, type WaitlistInput,
 } from './inventory.ts';
 
+import { holdFieldNames, listableQty, type HoldFieldEnv, type HoldFieldNames } from "./listable.ts";
+
 export type StockAccuracy = {
   status: 'matches' | 'different' | 'unrecorded' | 'missing';
   ledgerQty: number | null;
@@ -17,6 +19,7 @@ export type LiveInventoryRow = InventoryRow & {
   knownCostQty: number;
   unknownCostQty: number;
   airtableStatus: string | null;
+  listableQuantity: number;
 };
 export type LiveInventoryPayload = Omit<InventoryPayload, 'rows'> & {
   rows: LiveInventoryRow[];
@@ -40,7 +43,7 @@ export function currentQty(row: WaitlistInput): number {
   return value;
 }
 
-function liveRow(row: WaitlistInput, mapped: InventoryRow, ledger: InventoryRow | undefined, thresholds: Thresholds, now: Date): LiveInventoryRow {
+function liveRow(row: WaitlistInput, mapped: InventoryRow, ledger: InventoryRow | undefined, thresholds: Thresholds, now: Date, holds: HoldFieldNames): LiveInventoryRow {
   const qty = currentQty(row);
   const ledgerQty = ledger?.onHand ?? null;
   const identityChanged = ledger != null && ['game', 'setLabel', 'collectorNumber', 'finish', 'condition', 'language'].some(key =>
@@ -69,14 +72,17 @@ function liveRow(row: WaitlistInput, mapped: InventoryRow, ledger: InventoryRow 
     dateAcquired: null, firstSeen: mapped.firstSeen, lastSaleAt: null, now });
   // Unlogged sales make "no sale for N days" unknowable, even when the quantities agree.
   // Keep low/overstock rules; don't assert a slow-mover decision from incomplete history.
-  return { ...mapped, onHand: qty, state: qty === 0 ? 'Sold' : 'In hand',
+  const numberField = (name: string) => typeof row.fields[name] === "number" ? Number(row.fields[name]) : null;
+  const listableQuantity = Math.min(qty, listableQty({ qty, reservedQty: numberField(holds.reservedQty),
+    deckReservedQty: numberField(holds.deckReservedQty), freeQty: numberField(holds.freeQty) }));
+  return { ...mapped, listableQuantity, onHand: qty, state: qty === 0 ? 'Sold' : 'In hand',
     unitCostCents: knownCostQty > 0 && typeof basis === 'number' ? Math.round(basis * 100) : null,
     knownCostQty, unknownCostQty: qty - knownCostQty, accuracy, airtableStatus: status,
     flags: { ...flags, slow: false, daysWithoutSale: null, needsReview: notes } };
 }
 
 export function buildLiveInventory(args: {
-  tenantId: string; stock: LiveStock; movements: readonly MovementDraft[]; buyList: readonly BuyListInput[];
+  holdEnv?: HoldFieldEnv; tenantId: string; stock: LiveStock; movements: readonly MovementDraft[]; buyList: readonly BuyListInput[];
   thresholds: Thresholds; filter?: InventoryFilter; wantQtyState: 'matched' | 'unread'; liability?: LiabilitySummary | null;
 }): LiveInventoryPayload {
   const { stock, movements, buyList, thresholds } = args;
@@ -87,11 +93,12 @@ export function buildLiveInventory(args: {
   const byId = new Map(recorded.rows.map(row => [row.recordId, row]));
   const rawById = new Map(stock.rows.map(row => [row.id, row]));
   if (rawById.size !== stock.rows.length) throw new InventoryReadError('The stock scan contains duplicate row IDs. Refresh inventory.');
-  const all: LiveInventoryRow[] = mapped.rows.map(row => liveRow(rawById.get(row.recordId)!, row, byId.get(row.recordId), thresholds, now));
+  const holds = holdFieldNames(args.holdEnv);
+  const all: LiveInventoryRow[] = mapped.rows.map(row => liveRow(rawById.get(row.recordId)!, row, byId.get(row.recordId), thresholds, now, holds));
   for (const row of recorded.rows) {
     if (rawById.has(row.recordId)) continue;
     all.push({ ...row, onHand: 0, unitCostCents: null, marketPriceUsd: null, state: 'Missing',
-      knownCostQty: 0, unknownCostQty: 0, airtableStatus: null,
+      knownCostQty: 0, unknownCostQty: 0, airtableStatus: null, listableQuantity: 0,
       accuracy: { status: 'missing', ledgerQty: row.onHand, difference: null, identityChanged: false },
       flags: { ...row.flags, low: false, overstock: false, overstockBy: null, slow: false, daysWithoutSale: null,
         needsReview: 'This record is absent from the current Airtable scan. Its recorded history is retained and contributes no current stock.' } });

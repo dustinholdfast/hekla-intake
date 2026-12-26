@@ -1,5 +1,6 @@
 const $ = (id) => document.getElementById(id);
 const state = { payload: null, selected: "", opened: false };
+let listingScope = "preview";
 let loadVersion = 0;
 let detailVersion = 0;
 
@@ -59,6 +60,7 @@ async function boot() {
   const session = await api("/api/session");
   if (!session.response.ok) { show("login"); $("login-error").textContent = session.data.error || "Could not open inventory."; return; }
   $("tenant-name").textContent = session.data.tenant || "";
+  listingScope = JSON.stringify([session.data.tenantId, session.data.baseId, session.data.tableId]);
   show("inventory");
   await load();
 }
@@ -113,6 +115,7 @@ function badge(parent, text, kind) {
 
 async function load() {
   const version = ++loadVersion;
+  $("listing-open").disabled = true;
   ++detailVersion;
   $("inventory-error").textContent = "";
   $("accuracy-note").textContent = "Reading current stock…";
@@ -137,6 +140,8 @@ async function load() {
   const { response, data } = result;
   if (!response.ok) { unavailable(data.error || "Could not load inventory."); return; }
   state.payload = data;
+  $("listing-open").disabled = false;
+  $("listing-open").onclick = () => openListingQueue(data.rows, listingScope);
   const live = data.onHandSource === "airtable";
   const accuracy = data.accuracy;
   $("accuracy-note").textContent = live
