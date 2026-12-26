@@ -29,11 +29,12 @@ import {
   type QueueCard, createRecordRaw, deleteRecordRaw, getRecordRaw, patchRecordFields, restorableFields } from "./airtable.ts";
 import { authConfigured, clerkFrontendApi, contentSecurityPolicy, isPlatformAdmin } from "./auth.ts";
 import { appInfo, CardTraderError, createProduct, deleteProduct, expansionsFor, exportListings, incrementListing, magicFinishesFor, previewExport, resolveMagicDraft, setWebhookUrl, type CtListing } from "./cardtrader.ts";
-import { cleanToken, ConnectionError, connectionSecret, connectionSettings, connectionsReady, connectionStatus, deleteConnection, saveConnection, verifyCardTrader } from "./connections.ts";
+import { MISPRINT_API, MisprintError, misprintSale, previewMisprint, sendMisprint, verifyMisprint, verifyMisprintSignature } from "./misprint.ts";
+import { misprintSeller, cleanToken, ConnectionError, connectionSecret, connectionSettings, connectionsReady, connectionStatus, deleteConnection, saveConnection, verifyCardTrader } from "./connections.ts";
 import { sendEmail, validFrom, validTo } from "./alerts.ts";
 import { newSecret, verifyCardTraderSignature, verifyStarfoil } from "./hmac.ts";
 import { readSalesFilter, salesCsv, totalsByPlatform } from "./sales.ts";
-import { getState, listSales, setState } from "./salesdb.ts";
+import { neonSaleStore, getState, listSales, setState } from "./salesdb.ts";
 import { onHand, WAITLIST_BASE_ID, type BuyListInput, type InventoryFilter, type MovementDraft, type WaitlistInput } from "./inventory.ts";
 import { buildLiveDetail, buildLiveInventory, InventoryReadError } from "./live-inventory.ts";
 import { insertMovements, isMissingLedger, isMissingPhase2Settings, listMovements, readInventorySettings, readThresholds, saveInventorySettings } from "./inventorydb.ts";
@@ -75,7 +76,7 @@ import { applyCtChanges, applyPending, buildView, expectedQty, filterView, liveP
 import { allocationsEnabled, clearAllocationRow, handleAllocation, productionAllocationDeps, resolveStaleRow, sweepStaleAllocations, takeRowLease, type RowLease } from "./allocations.ts";
 import { neonAllocationAlerts, neonAllocationStore } from "./allocationsdb.ts";
 import { withListableQuantity } from "./listable.ts";
-import { cronJobs, dailyEmailOn, decrementFrom, handleCardTraderEvent, ingestStarfoil, pollCardTrader, reconcileMode, runDecrements, runReconcile, salesMode, sendDailyPull, tcgplayerPull } from "./sync.ts";
+import { misprintMode, cronJobs, dailyEmailOn, decrementFrom, handleCardTraderEvent, ingestStarfoil, pollCardTrader, reconcileMode, runDecrements, runReconcile, salesMode, sendDailyPull, tcgplayerPull } from "./sync.ts";
 import { checklistCsv, tcgplayerCsv } from "./tcgplayer.ts";
 import { parseDraft, parseIntakeBody, type DraftCard } from "./fields.ts";
 import { bulkDuplicateChoice, draftIdentityKey, insertIntakeLot, intakeIdentityKey, intakeMovement, intakeSnapshot, planIntakeUpsert, type Sql, type UpsertMatch } from "./intake-upsert.ts";
@@ -274,7 +275,11 @@ app.get("/api/session", (c) => {
 const canManageConnections = (c: AppContext) => c.var.orgRole === "org:admin";
 
 app.get("/api/connections", async (c) => {
-  return c.json({ ready: connectionsReady(c.env), canManage: canManageConnections(c), cardtrader: await connectionStatus(c.env, c.var.tenant.id, "cardtrader") });
+  return c.json({ ready: connectionsReady(c.env), canManage: canManageConnections(c),
+    misprint: await connectionStatus(c.env, c.var.tenant.id, "misprint"),
+    misprint_webhook: await connectionStatus(c.env, c.var.tenant.id, "misprint_webhook"),
+    misprintUrl: hookUrl(c, "misprint"), misprintMode: misprintMode(c.env),
+    cardtrader: await connectionStatus(c.env, c.var.tenant.id, "cardtrader") });
 });
 
 app.put("/api/connections/cardtrader", async (c) => {
@@ -296,6 +301,29 @@ app.delete("/api/connections/cardtrader", async (c) => {
   if (await deleteConnection(c.env, c.var.tenant.id, "cardtrader")) audit(c, "disconnect", [{ id: "cardtrader" }]);
   return c.json({ cardtrader: { connected: false } });
 });
+
+for (const provider of ["misprint", "misprint_webhook"] as const) {
+  const path = "/api/connections/" + provider.replace("_", "-");
+  app.put(path, async (c) => {
+    if (!canManageConnections(c)) return c.json({ error: "Only an organization admin can connect Misprint." }, 403);
+    if (!connectionsReady(c.env)) return c.json({ error: "Connections are not set up." }, 503);
+    const body = await readJson(c);
+    if (!body.ok) return c.json({ error: body.error }, 400);
+    const key = cleanToken(body.value.token);
+    if (!key) return c.json({ error: "Paste the key or signing secret on one line." }, 400);
+    const sellerId = String(body.value.sellerId ?? "").trim();
+    if (provider === "misprint" && (!/^[!-~]{1,120}$/.test(sellerId) || sellerId === key)) return c.json({ error: "Enter a valid Seller ID." }, 400);
+    const account = provider === "misprint" ? await verifyMisprint({ key, sellerId }) : { accountLabel: hookUrl(c, "misprint"), accountId: null };
+    await saveConnection(c.env, c.var.tenant.id, provider, key, account, c.var.userId);
+    audit(c, "connect", [{ id: provider }]);
+    return c.json({ [provider]: await connectionStatus(c.env, c.var.tenant.id, provider) });
+  });
+  app.delete(path, async (c) => {
+    if (!canManageConnections(c)) return c.json({ error: "Only an organization admin can disconnect Misprint." }, 403);
+    if (await deleteConnection(c.env, c.var.tenant.id, provider)) audit(c, "disconnect", [{ id: provider }]);
+    return c.json({ [provider]: { connected: false } });
+  });
+}
 
 // CardTrader export. Preview is read-only. Send lists cards for sale, so it is limited to organization
 // admins and to the batch they just reviewed; every row is re-checked on the server before it is sent.
@@ -369,6 +397,26 @@ app.get("/api/magic-finishes", async (c) => {
     throw error;
   }
 });
+
+for (const action of ["preview", "send"]) {
+  app.post("/api/export/misprint/" + action, async (c) => {
+    if (action === "send" && !canManageConnections(c)) return c.json({ error: "Only an organization admin can list cards on Misprint." }, 403);
+    const body = await readJson(c);
+    if (!body.ok) return c.json({ error: body.error }, 400);
+    const ids = readRecordIds(body.value.recordIds);
+    if (!ids) return c.json({ error: `Send 1 to ${EXPORT_BATCH} record ids.` }, 400);
+    const seller = await misprintSeller(c.env, c.var.tenant.id);
+    const cards = await cardsForExport(c.var.tenantEnv, ids, true);
+    if (action === "preview") return c.json({ canSend: canManageConnections(c), rows: cards.map(previewMisprint) });
+    const results = [];
+    for (const card of cards) {
+      const result = await sendMisprint(seller, card, (fields) => patchRecordFields(c.var.tenantEnv, card.id, fields));
+      results.push(result);
+      if (result.listed) audit(c, "list", [{ ...result, marketplace: "misprint" } as { id: string }]);
+    }
+    return c.json({ results });
+  });
+}
 
 app.post("/api/export/cardtrader/preview", async (c) => {
   const body = await readJson(c);
@@ -833,7 +881,27 @@ const MAX_HOOK_BODY = 1_000_000;
 async function rawBody(c: { req: { text: () => Promise<string> } }): Promise<string | null> {
   try { const t = await c.req.text(); return t.length > MAX_HOOK_BODY ? null : t; } catch { return null; }
 }
-const hookUrl = (c: AppContext, kind: "cardtrader" | "starfoil") => `${new URL(c.req.url).origin}/hooks/${kind}/${c.var.tenant.id}`;
+const hookUrl = (c: AppContext, kind: "cardtrader" | "starfoil" | "misprint") => `${new URL(c.req.url).origin}/hooks/${kind}/${c.var.tenant.id}`;
+
+// Misprint has no polling fallback. Acknowledge only after the sale is durable.
+app.post("/hooks/misprint/:tenantId", async (c) => {
+  const tenant = await tenantById(c.env, c.req.param("tenantId"));
+  if (!tenant) return c.json({ error: "Unknown tenant." }, 404);
+  const body = await rawBody(c);
+  if (body == null) return c.json({ error: "Too large." }, 413);
+  const secret = await connectionSecret(c.env, tenant.id, "misprint_webhook");
+  if (!secret) return c.json({ error: "Webhooks are not enabled for this account." }, 404);
+  if (!await verifyMisprintSignature(secret, body, c.req.header(MISPRINT_API.signatureHeader))) return c.json({ error: "Bad signature." }, 401);
+  let event;
+  try { event = JSON.parse(body); } catch { return c.json({ error: "Not JSON." }, 400); }
+  const mode = misprintMode(c.env);
+  if (mode === "off" || event?.type !== "order.sold" || event.test === true) return c.json({ ok: true });
+  const sale = misprintSale(event, mode === "decrement");
+  if (!sale) return c.json({ error: "Invalid Misprint sale." }, 400);
+  const newLines = await neonSaleStore(c.env).insertLines(tenant.id, sale.lines, sale.deliveryKey);
+  if (mode === "decrement") await runDecrements(c.env, tenant);
+  return c.json({ ok: true, newLines });
+});
 
 // CardTrader calls this for order.create / order.update / order.destroy. Signed with the app's shared_secret.
 app.post("/hooks/cardtrader/:tenantId", async (c) => {
@@ -1560,6 +1628,7 @@ app.onError((error, c) => {
   if (error instanceof PurchaseSafetyError) return c.json({ error: error.message }, error.status);
   if (error.message.includes('purchase_no_longer_accepted')) return c.json({ error: 'This purchase is no longer an editable draft.' }, 409);
   if (error instanceof InventoryReadError) return c.json({ error: error.message }, 503);
+  if (error instanceof MisprintError) return c.json({ error: error.message }, 400);
   if (error instanceof ConnectionError) return c.json({ error: error.message }, error.status === 503 ? 503 : error.status === 409 ? 409 : 400);
   if (error instanceof CardTraderError) return c.json({ error: error.message }, 502);
   if (error instanceof AirtableError) {
@@ -1747,7 +1816,7 @@ export function isDailyEmailSlot(at: Date): boolean {
 async function salesCron(env: Env, at: Date): Promise<void> {
   const reconcileDue = at.getUTCMinutes() % 15 === 0;
   const dailyDue = isDailyEmailSlot(at);
-  if (salesMode(env) === "off" && (!reconcileDue || reconcileMode(env) === "off") && (!dailyDue || !dailyEmailOn(env))) return;
+  if (salesMode(env) === "off" && misprintMode(env) !== "decrement" && (!reconcileDue || reconcileMode(env) === "off") && (!dailyDue || !dailyEmailOn(env))) return;
   let tenants: Tenant[];
   try { tenants = await listTenants(env); } catch (e) { console.error("sales cron tenants failed", e instanceof Error ? e.message : e); return; }
   for (const tenant of tenants) {

@@ -279,15 +279,17 @@ export async function rescanPage(env: Env, game: Game | null, offset: number | (
  */
 export const CARDTRADER_FIELD = "CardTrader Listing ID";
 export type HoldCounts = { reservedQty: number; deckReservedQty: number; freeQty: number | null };
-export type ExportQueueCard = QueueCard & { cardTraderListingId: string | null } & HoldCounts;
-export async function cardsForExport(env: Env, recordIds: string[]): Promise<ExportQueueCard[]> {
+export const MISPRINT_FIELD = "Misprint Listing ID";
+export type ExportQueueCard = QueueCard & { cardTraderListingId: string | null; misprintListingId?: string | null } & HoldCounts;
+export async function cardsForExport(env: Env, recordIds: string[], misprint = false): Promise<ExportQueueCard[]> {
   const ids = [...new Set(recordIds)];
   if (ids.some((id) => !/^rec[A-Za-z0-9]{14}$/.test(id))) throw new AirtableError("That record id is not an Airtable row.", 400);
   if (ids.length === 0) return [];
   const names = holdFieldNames(env);
   const formula = `OR(${ids.map((id) => `RECORD_ID()='${id}'`).join(",")})`;
-  const { records } = await listWithOptionalFields(env, formula, [...READ_FIELDS, CARDTRADER_FIELD], [names.reservedQty, names.deckReservedQty, names.freeQty]);
-  const byId = new Map(records.map((r) => [r.id, { ...toQueueCard(r), cardTraderListingId: textField(r.fields[CARDTRADER_FIELD]), ...holdsFrom(r.fields, names) }]));
+  const { records, fields } = await listWithOptionalFields(env, formula, [...READ_FIELDS, CARDTRADER_FIELD], [...(misprint ? [MISPRINT_FIELD] : []), names.reservedQty, names.deckReservedQty, names.freeQty]);
+  const byId = new Map(records.map((r) => [r.id, { ...toQueueCard(r), cardTraderListingId: textField(r.fields[CARDTRADER_FIELD]),
+    ...(fields.includes(MISPRINT_FIELD) ? { misprintListingId: textField(r.fields[MISPRINT_FIELD]) } : {}), ...holdsFrom(r.fields, names) }]));
   return ids.flatMap((id) => { const card = byId.get(id); return card ? [card] : []; });
 }
 /**

@@ -43,6 +43,8 @@ PLATFORM_ADMIN_USER_IDS = "user_3KYHxnl1WPPJkOIR8PQhr8gzOxD"
 # CT_SALES_MODE: off | log (record CardTrader sales only) | decrement (also lower the shared Airtable Qty for
 #   CardTrader sales paid at or after CT_DECREMENT_FROM; starfoil-lgs needs CT_DECREMENT_UNTIL = the same instant).
 CT_SALES_MODE = "log"
+# Misprint webhooks: off | log | decrement
+MP_SALES_MODE = "log"
 CT_DECREMENT_FROM = ""
 # RECONCILE_MODE: off | report | push (push only ever lowers a CardTrader listing that shows more than the shared Qty).
 RECONCILE_MODE = "off"

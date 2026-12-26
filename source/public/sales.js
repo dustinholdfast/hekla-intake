@@ -1,6 +1,6 @@
 const $ = (id) => document.getElementById(id);
 const state = { canManage: false };
-const PLATFORM = { cardtrader: "CardTrader", starfoil: "starfoil.store", allocation: "Deck sale" };
+const PLATFORM = { cardtrader: "CardTrader", starfoil: "starfoil.store", allocation: "Deck sale", misprint: "Misprint" };
 const DRIFT = { over_listed: "CardTrader shows more than you have", under_listed: "CardTrader shows fewer", missing_on_cardtrader: "Not on CardTrader", unknown_record: "Listing points at an unknown row" };
 
 document.addEventListener("DOMContentLoaded", () => {
@@ -71,7 +71,7 @@ async function loadSales() {
     totals.appendChild(tr);
   }
   const rows = $("rows"); rows.replaceChildren();
-  if (!data.rows.length) empty(rows, 11, "Nothing yet. Sales appear here once CT_SALES_MODE is on, or when starfoil.store sends them.");
+  if (!data.rows.length) empty(rows, 11, "No sales match these filters yet.");
   for (const r of data.rows) {
     const tr = document.createElement("tr");
     cell(tr, et(r.soldAt)); cell(tr, PLATFORM[r.platform] || r.platform); cell(tr, r.orderCode || r.externalOrderId, r.externalOrderId);

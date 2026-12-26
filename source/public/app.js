@@ -852,6 +852,7 @@ function markTabs() {
   $("rerank-listed").hidden = state.status !== "Listed";
   $("ask-process").hidden = state.status === "Listed";
   $("rescan").hidden = state.status !== "Waitlist" && state.status !== "Listed";
+  $("mp-export").hidden = !["Waitlist", "Listed"].includes(state.status);
   $("ct-export").hidden = state.status !== "Waitlist";
   document.querySelectorAll("[data-status]").forEach((button) => {
     const on = button.dataset.status === state.status;

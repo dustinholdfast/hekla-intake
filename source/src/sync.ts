@@ -23,6 +23,10 @@ export function salesMode(env: Env): SalesMode {
   const v = (env.CT_SALES_MODE ?? "").trim().toLowerCase();
   return v === "log" || v === "decrement" ? v : "off";
 }
+export function misprintMode(env: Env): SalesMode {
+  const mode = env.MP_SALES_MODE?.trim().toLowerCase();
+  return mode === "off" || mode === "decrement" ? mode : "log";
+}
 export function reconcileMode(env: Env): ReconcileMode {
   const v = (env.RECONCILE_MODE ?? "").trim().toLowerCase();
   return v === "report" || v === "push" ? v : "off";
@@ -98,11 +102,14 @@ export async function pollCardTrader(env: Env, tenant: Tenant): Promise<IngestRe
   return result;
 }
 
-/** Lowers the shared Qty for sales Hekla owns. Does nothing unless CT_SALES_MODE=decrement and CT_DECREMENT_FROM is set. */
+/** Lowers the shared Qty for sales Hekla owns. Each marketplace has its own switch. */
 export async function runDecrements(env: Env, tenant: Tenant): Promise<DecrementResult | null> {
-  if (!decrementFrom(env)) return null;
+  const platforms: ("cardtrader" | "misprint")[] = [];
+  if (decrementFrom(env)) platforms.push("cardtrader");
+  if (misprintMode(env) === "decrement") platforms.push("misprint");
+  if (!platforms.length) return null;
   const scoped = tenantEnv(env, tenant);
-  const result = await applyPendingDecrements(neonSaleStore(env), { read: (id) => readStock(scoped, id), write: (id, qty) => writeStock(scoped, id, qty) }, tenant.id);
+  const result = await applyPendingDecrements(neonSaleStore(env, platforms), { read: (id) => readStock(scoped, id), write: (id, qty) => writeStock(scoped, id, qty) }, tenant.id);
   if (result.alerts.length) await deliverAlerts(env, tenant.id, result.alerts);
   return result;
 }

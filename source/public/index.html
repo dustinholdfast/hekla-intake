@@ -18,7 +18,7 @@
     <div class="login-card">
       <img class="wordmark" src="/hekla-logo-dark.png" alt="Hekla" width="480" height="523" />
       <h1>Sign in to intake</h1>
-      <p>Private intake for Lorcana, Magic, Riftbound, Pokémon, and Yu-Gi-Oh!. Cards are priced from CardTrader and listed there only when you approve.</p>
+      <p>Private intake for Lorcana, Magic, Riftbound, Pokémon, and Yu-Gi-Oh!. Cards are priced from CardTrader and listed on CardTrader or Misprint only when you approve.</p>
       <div id="clerk-mount"></div>
       <p id="login-error" class="error" role="alert"></p>
       <button id="login-signout" class="ghost tiny" type="button" hidden>Sign out</button>
@@ -115,6 +115,7 @@
             <h2>Queue <small class="queue-game" data-cap-game>Lorcana</small></h2>
             <div class="hekla-actions">
               <button id="ask-process" class="ghost" type="button">Auto-sort pending</button>
+              <button id="mp-export" class="ghost" type="button">List on Misprint</button>
               <button id="ct-export" class="primary" type="button">List on CardTrader</button>
               <details class="queue-advanced"><summary>More tools</summary><div class="queue-tool-list">
                 <button id="rerank-listed" class="ghost" type="button" hidden>Re-rank listed cards</button>
@@ -130,7 +131,7 @@
               <button type="button" data-status="Sold">Sold <em data-count="Sold">0</em></button>
               <button type="button" data-status="Skip">Skipped <em data-count="Skip">0</em></button>
             </div>
-            <p class="queue-strip"><b data-cap="listed">–</b> cards listed on CardTrader · <b data-cap="waitlist">–</b> waiting <span id="cap-error" class="error"></span></p>
+            <p class="queue-strip"><b data-cap="listed">–</b> cards listed · <b data-cap="waitlist">–</b> waiting <span id="cap-error" class="error"></span></p>
           </div>
           <div class="queue-tools">
             <label class="search">
@@ -160,7 +161,7 @@
               <tbody id="queue-body"></tbody>
             </table>
           </div>
-          <p class="footnote">Listed, Sold, and Skip are shown so you can see where a card went. Intake moves a card to Listed only when you list it on CardTrader. Market price is the going low price on CardTrader. <a class="airtable-link" href="https://airtable.com/app4Tjz72sZtVMQyp/tblvHPu7dgDHA91bc" target="_blank" rel="noopener noreferrer">Open the Waitlist table</a></p>
+          <p class="footnote">Listed, Sold, and Skip are shown so you can see where a card went. Intake moves a card to Listed only when you list it on CardTrader or Misprint. Market price is the going low price on CardTrader. <a class="airtable-link" href="https://airtable.com/app4Tjz72sZtVMQyp/tblvHPu7dgDHA91bc" target="_blank" rel="noopener noreferrer">Open the Waitlist table</a></p>
         </section>
       </div>
     </main>
@@ -215,7 +216,7 @@
 
   <dialog id="ct-dialog">
     <form method="dialog">
-      <h3>Export to CardTrader</h3>
+      <h3 id="export-title">Export to CardTrader</h3>
       <p id="ct-intro" class="lede"></p>
       <fieldset class="dup-policy" id="ct-scope">
         <legend>Cards to check</legend>
@@ -232,7 +233,7 @@
       <div class="table-wrap">
         <table>
           <thead>
-            <tr><th></th><th>Card</th><th>On CardTrader</th><th>Cond</th><th>Finish</th><th>Qty</th><th>Price</th><th>Check</th></tr>
+            <tr><th></th><th>Card</th><th id="export-match">On CardTrader</th><th>Cond</th><th>Finish</th><th>Qty</th><th>Price</th><th>Check</th></tr>
           </thead>
           <tbody id="ct-body"></tbody>
         </table>

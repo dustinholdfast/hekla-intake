@@ -89,6 +89,26 @@
       </div>
     </section>
 
+    <section class="panel">
+      <h2>Misprint</h2>
+      <p class="hint" id="misprint-status">Checking...</p>
+      <form id="misprint-form" class="connection-row" hidden autocomplete="off">
+        <input id="misprint-token" type="password" placeholder="API key" aria-label="Misprint API key" required />
+        <input id="mp-seller" placeholder="Seller ID" aria-label="Misprint Seller ID" spellcheck="false" required />
+        <button class="primary">Connect</button>
+      </form>
+      <button id="misprint-disconnect" class="ghost tiny" hidden>Disconnect</button>
+      <p class="hint">Connecting only checks your account. Before listing, add a single-line text field named Misprint Listing ID in Airtable.</p>
+      <h3>Sales webhook</h3>
+      <p class="hint" id="mp-url"></p>
+      <p class="hint" id="misprint_webhook-status"></p>
+      <form id="misprint_webhook-form" class="connection-row" hidden autocomplete="off">
+        <input id="misprint_webhook-token" type="password" placeholder="Signing secret" aria-label="Misprint signing secret" required />
+        <button class="primary">Save secret</button>
+      </form>
+      <button id="misprint_webhook-disconnect" class="ghost tiny" hidden>Disconnect webhook</button>
+    </section>
+
     <section class="panel" id="sales-sync-panel">
       <h2>Sales sync</h2>
       <p class="hint">How sales reach the <a class="text-link" href="/sales">Sales</a> page, and where alerts go. <span id="sync-modes"></span></p>

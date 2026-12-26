@@ -65,7 +65,44 @@ function show(name) {
   views.settings.hidden = name !== "settings";
 }
 
+const mpProviders = ["misprint", "misprint_webhook"];
+
+for (const provider of mpProviders) {
+  const form = $(provider + "-form");
+  const disconnect = $(provider + "-disconnect");
+  async function update(remove) {
+    if (remove && !window.confirm("Disconnect this Misprint connection?")) return;
+    const button = remove ? disconnect : form.querySelector("button");
+    button.disabled = true;
+    $("settings-error").textContent = $("settings-flash").textContent = "";
+    try {
+      const { response, data } = await api("/api/connections/" + provider.replace("_", "-"), remove ? { method: "DELETE" } :
+        { method: "PUT", body: JSON.stringify({ token: $(provider + "-token").value, sellerId: $("mp-seller").value }) });
+      if (!response.ok) throw new Error(data.error || "Could not update Misprint.");
+      state[provider] = data[provider];
+      form.reset();
+      render();
+    } catch (error) {
+      $("settings-error").textContent = error.message;
+    } finally {
+      $(provider + "-token").value = "";
+      button.disabled = false;
+    }
+  }
+  form.addEventListener("submit", (event) => { event.preventDefault(); update(false); });
+  disconnect.addEventListener("click", () => update(true));
+}
+
 function render() {
+  $("mp-url").textContent = `Sales mode: ${state.misprintMode}. Set the webhook URL in Misprint to ${state.misprintUrl}`;
+  for (const provider of mpProviders) {
+    const account = state[provider];
+    $(provider + "-status").textContent = account.connected
+      ? (provider === "misprint" ? "Connected as " + account.accountLabel : "Signing secret saved.")
+      : state.canManage ? "Not connected." : "An organization admin can connect Misprint.";
+    $(provider + "-form").hidden = !state.canManage || !state.ready || account.connected;
+    $(provider + "-disconnect").hidden = !state.canManage || !account.connected;
+  }
   const ct = state.cardtrader;
   const status = $("ct-status");
   $("ct-form").hidden = true;
