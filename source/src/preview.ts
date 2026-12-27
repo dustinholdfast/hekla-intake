@@ -9,6 +9,7 @@ export const PREVIEW_IMAGE_HOSTS = [
   "https://images.pokemontcg.io",
   "https://images.ygoprodeck.com",
   "https://cmsassets.rgpub.io",
+  "https://images.rifthunt.com",
 ] as const;
 
 const UA = { "user-agent": "HeklaIntake/1.0 (private card intake)", accept: "application/json" };

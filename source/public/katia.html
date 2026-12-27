@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <title>Katia · Hekla</title>
+  <link rel="icon" href="/favicon.ico" sizes="any">
+  <link rel="stylesheet" href="/app.css">
+  <link rel="stylesheet" href="/katia.css">
+</head>
+<body>
+  <p id="katia-boot" class="boot">Opening Katia…</p>
+  <section id="katia-login" class="login" hidden>
+    <div class="login-card">
+      <h1><img class="katia-wordmark" src="/katia-wordmark-dark.webp" alt="Katia" width="768" height="256"></h1>
+      <p>Sign in to your Hekla workspace to count inventory privately.</p>
+      <div id="katia-signin"></div><p id="katia-login-error" class="error" role="alert"></p>
+      <div class="actions"><a class="ghost tiny" href="/inventory">Back to inventory</a><button id="katia-login-logout" class="ghost tiny" type="button" hidden>Sign out</button></div>
+    </div>
+  </section>
+  <main id="katia-app" class="admin inventory-page katia" hidden>
+    <nav class="workspace-nav" aria-label="Workspaces">
+      <a class="workspace-brand" href="/inventory"><img src="/hekla-icon-dark.png" alt="" width="28" height="40"><span>HEKLA<small>Store workspace</small></span></a>
+      <div class="workspace-links"><a href="/inventory">Inventory</a><a href="/katia" aria-current="page">Katia</a><a href="/">Buy / Intake</a></div>
+      <div class="workspace-user"><button id="katia-logout" class="ghost tiny" type="button">Sign out</button></div>
+    </nav>
+    <header class="admin-top">
+      <div class="katia-heading"><h1><img class="katia-wordmark" src="/katia-wordmark-dark.webp" alt="Katia" width="768" height="256"></h1><p class="lede">Private card counts · <span id="katia-tenant"></span></p></div>
+    </header>
+    <p class="katia-notice">Count what you own. Saving here does not publish, reserve, or change any sale inventory. Your Katia counts are visible only inside this Hekla workspace.</p>
+
+    <div class="katia-inputs">
+      <section class="panel" aria-labelledby="manual-title">
+        <div class="panel-head"><h2 id="manual-title">Count by box or binder</h2></div>
+        <form id="katia-manual">
+          <div class="katia-fields">
+            <label>Location<input name="location" placeholder="Box A or Binder 2" maxlength="80" required></label>
+            <label>Game<select name="game"><option>Riftbound</option><option>Lorcana</option><option>Magic: The Gathering</option><option>Pokémon</option><option>Yu-Gi-Oh!</option></select></label>
+            <label>Set code<input name="set" placeholder="As printed or cataloged" maxlength="50" required></label>
+            <label>Collector number<input name="number" maxlength="40" required></label>
+            <label>Card name <small>(optional)</small><input name="name" maxlength="120"></label>
+            <label>Finish<select name="finish" required><option>Normal</option><option>Foil</option><option>Special</option></select></label>
+            <label>Condition<select name="condition"><option>NM</option><option>LP</option><option>MP</option><option>HP</option><option>DMG</option></select></label>
+            <label>Language<input name="language" value="English" maxlength="30" required></label>
+            <label>Count<input name="quantity" type="number" value="1" min="0" max="999999" step="1" required></label>
+            <label>Unit cost, USD <small>(optional)</small><input name="costUsd" type="number" min="0" max="999999.99" step="0.01"></label>
+          </div>
+          <button class="primary" type="submit">Add to review</button>
+        </form>
+      </section>
+      <section class="panel" aria-labelledby="import-title">
+        <div class="panel-head"><h2 id="import-title">Import a CSV</h2></div>
+        <p class="hint">Use Katia’s template for up to 500 rows. Keep collector numbers as text to preserve leading zeroes.</p>
+        <p><button id="katia-template" class="ghost tiny" type="button">Download template</button></p>
+        <form id="katia-import">
+          <label>Count CSV<input id="katia-file" type="file" accept=".csv,text/csv" required></label>
+          <button class="primary" type="submit">Preview CSV</button>
+        </form>
+      </section>
+    </div>
+
+    <p id="katia-error" class="error" role="alert"></p>
+    <p id="katia-status" class="hint" role="status"></p>
+    <section class="panel katia-panel" id="katia-preview" hidden aria-labelledby="review-title">
+      <div class="panel-head"><h2 id="review-title">Review before saving</h2><span class="hint" id="katia-batch-total"></span></div>
+      <p class="hint">These are absolute counts for each printing at each location. Saving 12 twice leaves 12. Rows left out are unchanged; enter 0 for a card no longer there.</p>
+      <div class="table-wrap"><table class="admin-table">
+        <thead><tr><th>Card / printing</th><th>Location</th><th>Finish / condition / language</th><th>Count</th><th>Unit cost</th><th>Action</th></tr></thead>
+        <tbody id="katia-draft"></tbody>
+      </table></div>
+      <div class="actions"><button id="katia-save" class="primary" type="button">Save private counts</button><button id="katia-clear" class="ghost" type="button">Clear review</button></div>
+    </section>
+    <section class="panel katia-panel" aria-labelledby="saved-title">
+      <div class="panel-head"><h2 id="saved-title">Saved private counts</h2></div>
+      <p class="hint">Catalog estimates are in USD per card, not adjusted for condition. They are not listing prices or your unit cost.</p>
+      <p id="katia-lookup-status" class="hint" role="status"></p>
+      <form id="katia-search" class="katia-filters">
+        <div class="katia-filter-search">
+          <label>Search private counts<input id="katia-query" type="search" maxlength="100" placeholder="Card name, collector number, or keyword"></label>
+          <button class="ghost tiny" type="submit">Search</button>
+          <button id="katia-filter-clear" class="ghost tiny" type="button">Clear filters</button>
+        </div>
+        <div class="katia-filter-fields" role="group" aria-label="Filter private counts">
+          <label>Game<select id="katia-filter-game" disabled><option value="">All games</option></select></label>
+          <label>Location<select id="katia-filter-location" disabled><option value="">All locations</option></select></label>
+          <label>Set<select id="katia-filter-set" disabled><option value="">All sets</option></select></label>
+          <label>Finish<select id="katia-filter-finish" disabled><option value="">All finishes</option></select></label>
+          <label>Condition<select id="katia-filter-condition" disabled><option value="">All conditions</option></select></label>
+          <label>Language<select id="katia-filter-language" disabled><option value="">All languages</option></select></label>
+        </div>
+      </form>
+      <p id="katia-list-error" class="error" role="alert"></p><p id="katia-saved-status" class="hint" role="status"></p>
+      <div class="katia-gallery-layout" id="katia-gallery-layout" hidden>
+        <div class="katia-gallery" id="katia-saved" role="group" aria-label="Private card gallery"></div>
+        <aside class="katia-inspector" id="katia-inspector" tabindex="-1" aria-label="Card preview and details"></aside>
+      </div>
+      <div class="actions"><button id="katia-prev" class="ghost tiny" type="button" disabled>Previous</button><button id="katia-next" class="ghost tiny" type="button" disabled>Next</button></div>
+    </section>
+    <section id="katia-transfer-panel" class="panel katia-panel" hidden aria-labelledby="katia-transfer-title">
+      <div class="panel-head"><h2 id="katia-transfer-title">Transfers to Hekla</h2><div class="actions"><button id="katia-transfer-refresh" class="ghost tiny" type="button">Refresh transfers</button><a id="katia-transfer-link" href="https://hekla-intake.dustin-eef.workers.dev/#katia-inbox-panel">Open Hekla transfer inbox</a></div></div>
+      <p class="hint">Move the selected copies to a separate pile. They leave the private count while Hekla reviews them. You can return them before adding them to the Waitlist.</p>
+      <p id="katia-transfer-status" role="status" class="hint"></p>
+      <ul id="katia-transfer-list"></ul>
+    </section>
+  </main>
+  <dialog id="katia-transfer-dialog" class="katia-remove-dialog" aria-labelledby="katia-transfer-heading">
+    <form method="dialog">
+      <h2 id="katia-transfer-heading">Send to Hekla for review</h2>
+      <p id="katia-transfer-card"></p>
+      <label>Copies to move <input id="katia-transfer-qty" type="number" min="1" max="250" step="1" inputmode="numeric" required></label>
+      <p>These copies will leave your private count, but nothing will be listed.</p>
+      <div class="actions"><button id="katia-transfer-cancel" type="button" class="ghost">Cancel</button><button value="send" class="primary">Send for review</button></div>
+    </form>
+  </dialog>
+  <dialog class="katia-remove-dialog" id="katia-remove-dialog" aria-labelledby="katia-remove-title" aria-describedby="katia-remove-summary katia-remove-note">
+    <form method="dialog">
+      <h2 id="katia-remove-title">Remove this saved count?</h2>
+      <p id="katia-remove-summary"></p>
+      <p id="katia-remove-note">This removes only this printing at this location. Other counts and listings stay unchanged.</p>
+      <div class="actions">
+        <button class="ghost" type="submit" value="cancel" autofocus>Cancel</button>
+        <button class="primary" type="submit" value="remove">Remove count</button>
+      </div>
+    </form>
+  </dialog>
+  <script src="/session.js"></script>
+  <script src="/katia.js"></script>
+</body>
+</html>

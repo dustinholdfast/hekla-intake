@@ -1,5 +1,8 @@
 /** Secrets and sign-in settings. Each tenant's Airtable base and table live in Neon (see src/tenants.ts). */
 interface Env {
+  KATIA_TRANSFER_ORG?: string;
+  KATIA_INBOX?: import("./katia-transfers.ts").KatiaInbox;
+
   /** Never Worker vars: tenantEnv() fills these from the signed-in tenant's row. */
   AIRTABLE_BASE_ID: string;
   TENANT_ID?: string;
